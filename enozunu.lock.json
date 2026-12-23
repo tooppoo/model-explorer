@@ -23,7 +23,7 @@
         "type": "branch",
         "value": "main"
       },
-      "resolved_revision": "d1e0049fce35aabeb88588ba2dd2d23c8ffa678d"
+      "resolved_revision": "f94c8798fa2f5f3f0d5fb4e5c075a18aed0b0f10"
     },
     {
       "url": "https://github.com/tooppoo/git-kura",
@@ -32,6 +32,14 @@
         "value": "main"
       },
       "resolved_revision": "f0258c3258ba6f79eed6d78fc1ad266445feff79"
+    },
+    {
+      "url": "https://github.com/tooppoo/rellog",
+      "selector": {
+        "type": "branch",
+        "value": "main"
+      },
+      "resolved_revision": "1ba56e8a10b2d25089a67bd5f4a791671b1e4186"
     },
     {
       "url": "https://github.com/tooppoo/reportage",

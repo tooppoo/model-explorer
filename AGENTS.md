@@ -55,3 +55,4 @@
 - When about to report task completion, always use the `principle-prove-it-works` skill.
 - When designing domain models or stateful logic, always use the `principle-model-the-domain` skill.
 - When designing or modifying statically typed code, always use the `principle-type-system-discipline` skill.
+- Always use the `rellog` skill.
