@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "readable-states-and-i18n",
-  "revision": 1,
+  "revision": 2,
   "intent": "Make the explorer readable: meaningful state names, larger text, source for every Quint element, and a Japanese UI",
-  "outcome": "Quint states are named by their values instead of S0, S1, ...; Quint states and transitions show their source; text is larger; the UI is available in English or Japanese, selected at build time with VITE_LOCALE"
+  "outcome": "Quint states are named by their values instead of S0, S1, ...; Quint states and transitions show their source; text is larger; the UI is available in English or Japanese, selected at build time with VITE_LOCALE",
+  "sources": [
+    "pr:9"
+  ]
 }
