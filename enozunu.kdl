@@ -7,4 +7,25 @@ enozunu config-version=1 {
       path "enozunu/base.kdl"
     }
   }
+
+  provider {
+    skills {
+      skill "rellog" {
+        git {
+          url "https://github.com/tooppoo/rellog"
+          branch "main"
+          path "skills/rellog"
+        }
+      }
+    }
+  }
+
+  consumer {
+    claude {
+      use-skills "rellog"
+    }
+    codex {
+      use-same-skills "claude"
+    }
+  }
 }
