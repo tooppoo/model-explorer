@@ -55,3 +55,6 @@
 - When about to report task completion, always use the `principle-prove-it-works` skill.
 - When designing domain models or stateful logic, always use the `principle-model-the-domain` skill.
 - When designing or modifying statically typed code, always use the `principle-type-system-discipline` skill.
+- When completing a change whose intent or outcome should be preserved for future releases, always use the `rellog` skill.
+- When reviewing, revising, or tracing existing change records, always use the `rellog` skill.
+- When selecting changes for a release, drafting or reviewing release notes, or preparing, amending, or checking the readiness of a release, always use the `rellog` skill.
