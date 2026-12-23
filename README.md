@@ -22,7 +22,7 @@ You only need Python and Alloy to regenerate the data. Browsing and building use
 ```sh
 npm ci                      # install
 npm run dev                 # Vite dev server with the committed data (http://localhost:5173)
-npm run build               # static client into dist/ (includes data/)
+npm run build               # static client into dist/ (includes data/); VITE_LOCALE=ja npm run build for Japanese
 npm run preview             # serve dist/ locally
 npm run generate:data       # regenerate public/data/*.json from models/ (needs Alloy)
 npm run generate:schemas    # regenerate schemas/*.schema.json from src/shared/contract.ts
@@ -34,6 +34,8 @@ npm run test:e2e            # Playwright: the built app, and the dev server with
 ```
 
 The app is a client-side SolidJS 2 application. `dist/` is self-contained, and any static file server can serve it, because the client fetches `data/*.json` relative to the page.
+
+The UI language is fixed per build by `VITE_LOCALE` (`en`, the default, or `ja`; any other value fails the build). Model text — names, comments, source, and the model description — is shown as written.
 
 The generator also takes `--dry-run` (report the changes without writing) and `--format json` (one result envelope). `python3 scripts/generate_data.py --help` lists its exit codes.
 
@@ -49,6 +51,7 @@ The generator also takes `--dry-run` (report the changes without writing) and `-
 | `src/shared/validate.ts` | Schema and referential-integrity validation of the display data |
 | `schemas/` | JSON Schema files emitted from the contract for non-TypeScript consumers |
 | `src/client/` | SolidJS client: data loading, selection state, graph layout (dagre) and SVG rendering, views |
+| `src/client/i18n/` | UI messages per locale; `en.ts` defines the keys every locale must provide, and generator statements are translated by id |
 
 ## Where the data comes from
 
@@ -62,6 +65,7 @@ Each result says what kind of evidence it is:
 
 - Alloy command outcomes are **bounded checks**: they hold only within the stated scope. A command may declare `expect 1` (a solution exists) or `expect 0` (none). The view shows whether the outcome met it, and `npm test` fails if committed data has an unmet expectation.
 - Quint invariant outcomes are **sampled checks**: random simulation with the recorded seed, sample count, and step bound. They are not proofs.
+- Quint states are named by their values: map-typed variables sharing a declared key type are listed per key (`c1: Loaned(m2) · c2: Available`).
 - Quint states and transitions are **observed executions**. An action with no observed transition from a state was *not observed* there, which does not show that it is disabled. Unobserved states may be reachable.
 - Paragraph references are names that occur in the text, not a semantic dependency analysis.
 - Correspondences between Alloy and Quint elements are declared by hand and are always `semanticStatus: "unverified"`.

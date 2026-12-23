@@ -9,7 +9,7 @@
   --ok: #1a7f37;
   --bad: #c62828;
   --unknown: #8a6d00;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, sans-serif;
   font-size: 16px;
   color: var(--ink);
   background: var(--bg);

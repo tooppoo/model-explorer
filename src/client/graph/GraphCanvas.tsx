@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { t } from "../i18n";
 import { layoutGraph, type GraphEdge, type GraphNode, type Point } from "./layout";
 
 interface Props {
@@ -96,10 +97,10 @@ export function GraphCanvas(props: Props) {
 
   return (
     <div class="graph">
-      <div class="graph-toolbar" role="toolbar" aria-label="Graph controls">
-        <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</button>
-        <button type="button" onClick={() => fit(placed())}>Fit</button>
+      <div class="graph-toolbar" role="toolbar" aria-label={t.graph.controls}>
+        <button type="button" onClick={() => zoomBy(1.25)} aria-label={t.graph.zoomIn}>+</button>
+        <button type="button" onClick={() => zoomBy(0.8)} aria-label={t.graph.zoomOut}>−</button>
+        <button type="button" onClick={() => fit(placed())}>{t.graph.fit}</button>
       </div>
       <svg
         ref={(el) => (svg = el)}

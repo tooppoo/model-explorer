@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { t } from "../i18n";
 import type { JSX } from "@solidjs/web";
 
 interface Props<T extends { id: string }> {
@@ -17,7 +18,7 @@ export function ListSection<T extends { id: string }>(props: Props<T>) {
         {props.title} <span class="muted">({props.items.length})</span>
       </h3>
       <ul>
-        <For each={props.items} fallback={<li class="muted">none</li>}>
+        <For each={props.items} fallback={<li class="muted">{t.lists.none}</li>}>
           {(item) => (
             <li>
               <button

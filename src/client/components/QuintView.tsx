@@ -5,6 +5,7 @@ import type { GraphEdge, GraphNode } from "../graph/layout";
 import { quintHighlight, transitionLabel, type Explorer } from "../state/explorer";
 import { InvariantCheck, QuintDetail } from "./DetailPane";
 import { ListSection } from "./ListSection";
+import { t } from "../i18n";
 
 export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<string> | null; explorer: Explorer }) {
   const selected = () => props.explorer.selected("quint");
@@ -14,7 +15,7 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
     props.data.states.map((s) => ({
       id: s.id,
       title: s.label,
-      tag: s.initial ? "initial" : undefined,
+      tag: s.initial ? t.graph.tagInitial : undefined,
       lines: [],
     })),
   );
@@ -26,32 +27,32 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
 
   return (
     <div class="view">
-      <nav class="sidebar" aria-label="Quint elements">
-        <ListSection title="State variables" items={props.data.variables} selected={selected()} onSelect={select} label={(v) => v.name} />
+      <nav class="sidebar" aria-label={t.lists.quintNav}>
+        <ListSection title={t.lists.variables} items={props.data.variables} selected={selected()} onSelect={select} label={(v) => v.name} />
         <ListSection
-          title="Actions"
+          title={t.lists.actions}
           items={props.data.actions}
           selected={selected()}
           onSelect={select}
           label={(a) => (a.role === "action" ? a.name : `${a.name} (${a.role})`)}
         />
         <ListSection
-          title="Invariants"
+          title={t.lists.invariants}
           items={props.data.invariants}
           selected={selected()}
           onSelect={select}
           label={(i) => i.name}
           extra={(i) => <InvariantCheck check={i.check} />}
         />
-        <ListSection title="Observed states" items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />
+        <ListSection title={t.lists.states} items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />
       </nav>
       <main class="canvas">
         <Show
           when={props.data.states.length}
-          fallback={<p class="empty">No states were observed. Run the generator with simulation enabled.</p>}
+          fallback={<p class="empty">{t.graph.noStates}</p>}
         >
           <GraphCanvas
-            label="Quint state graph: observed states and transitions"
+            label={t.graph.quintLabel}
             nodes={nodes()}
             edges={edges()}
             selectedId={selected()}
@@ -62,12 +63,9 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
             roots={props.data.states.filter((s) => s.initial).map((s) => s.id)}
           />
         </Show>
-        <p class="caption">
-          Observed in {sim().traceCount} simulated traces ({sim().stepCount} steps, at most {sim().maxSteps} steps each, seed{" "}
-          {sim().seed}). States or steps that were not observed may still be reachable. Select a state or an action to label its transitions.
-        </p>
+        <p class="caption">{t.graph.quintCaption(sim().traceCount, sim().stepCount, sim().maxSteps, sim().seed)}</p>
       </main>
-      <aside class="detail" aria-label="Details">
+      <aside class="detail" aria-label={t.detail.pane}>
         <QuintDetail data={props.data} alloyIds={props.alloyIds} explorer={props.explorer} />
       </aside>
     </div>

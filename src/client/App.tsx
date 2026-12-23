@@ -4,20 +4,31 @@ import type { ModelManifest, ViewKind } from "../shared/contract";
 import { parseAlloyView, parseManifest, parseQuintView } from "../shared/validate";
 import { AlloyView } from "./components/AlloyView";
 import { QuintView } from "./components/QuintView";
-import { dataUrl, loadJson, type Loaded } from "./data/loader";
+import { dataUrl, loadJson, type LoadFailure, type Loaded } from "./data/loader";
+import { t } from "./i18n";
 import { createExplorer } from "./state/explorer";
 
 type Failed = Extract<Loaded<unknown>, { ok: false }>;
 
-const VIEWS: { kind: ViewKind; label: string }[] = [
-  { kind: "alloy", label: "Structure (Alloy)" },
-  { kind: "quint", label: "State transitions (Quint)" },
-];
+const VIEWS: ViewKind[] = ["alloy", "quint"];
+
+function failureMessage(r: LoadFailure): string {
+  switch (r.kind) {
+    case "network":
+      return t.load.reason.network(r.url, r.detail);
+    case "http":
+      return t.load.reason.http(r.url, r.status);
+    case "json":
+      return t.load.reason.json(r.url);
+    case "contract":
+      return t.load.reason.contract(r.url, r.subject);
+  }
+}
 
 function LoadError(props: { what: string; result: Failed }) {
   return (
     <div class="error" role="alert">
-      <strong>Could not load {props.what}.</strong> {props.result.message}
+      <strong>{t.load.couldNotLoad(props.what)}</strong> {failureMessage(props.result.reason)}
       <Show when={props.result.problems.length}>
         <ul>
           <For each={props.result.problems}>{(p) => <li><code>{p}</code></li>}</For>
@@ -32,7 +43,7 @@ function ViewSlot<T>(props: { what: string; result: Loaded<T> | undefined; child
   const failed = () => (props.result && !props.result.ok ? props.result : undefined);
   const data = () => (props.result?.ok ? props.result.data : undefined);
   return (
-    <Switch fallback={<p class="empty" role="status">This model has no {props.what} data.</p>}>
+    <Switch fallback={<p class="empty" role="status">{t.load.noData(props.what)}</p>}>
       <Match when={failed()}>{(r) => <LoadError what={props.what} result={r()} />}</Match>
       {/* keyed: the view is rebuilt from the raw value when new data arrives */}
       <Match when={data()} keyed>
@@ -78,33 +89,33 @@ export function App() {
   return (
     <div class="app">
       <header class="topbar">
-        <h1>Model Explorer</h1>
+        <h1>{t.appTitle}</h1>
         <nav class="tabs" role="tablist">
           <For each={VIEWS}>
             {(v) => (
               <button
                 type="button"
                 role="tab"
-                aria-selected={explorer.view() === v.kind ? "true" : "false"}
-                class={{ active: explorer.view() === v.kind }}
-                onClick={() => explorer.switchView(v.kind)}
+                aria-selected={explorer.view() === v ? "true" : "false"}
+                class={{ active: explorer.view() === v }}
+                onClick={() => explorer.switchView(v)}
               >
-                {v.label}
+                {t.tabs[v]}
               </button>
             )}
           </For>
         </nav>
         <button type="button" class="back" disabled={!explorer.canGoBack()} onClick={() => explorer.back()}>
-          ← Back
+          {t.back}
         </button>
       </header>
-      <Errored fallback={(err) => <div class="error" role="alert">Unexpected error: {String(err())}</div>}>
-        <Loading fallback={<p class="empty">Loading manifest…</p>}>
+      <Errored fallback={(err) => <div class="error" role="alert">{t.load.unexpected(String(err()))}</div>}>
+        <Loading fallback={<p class="empty">{t.load.loadingManifest}</p>}>
           <Switch>
-            <Match when={manifestFailure()}>{(r) => <LoadError what="the model manifest" result={r()} />}</Match>
+            <Match when={manifestFailure()}>{(r) => <LoadError what={t.load.manifest} result={r()} />}</Match>
             <Match when={!model()}>
               <p class="empty" role="status">
-                The manifest lists no models. Run <code>npm run generate:data</code>.
+                {t.load.noModels}
               </p>
             </Match>
             <Match when={model()}>
@@ -112,7 +123,7 @@ export function App() {
                 <>
                   <div class="model-bar">
                     <Show when={models().length > 1} fallback={<strong class="model-title">{m().title}</strong>}>
-                      <select aria-label="Model" value={m().id} onChange={(e) => setModelId(e.currentTarget.value)}>
+                      <select aria-label={t.modelSelect} value={m().id} onChange={(e) => setModelId(e.currentTarget.value)}>
                         <For each={models()}>{(x) => <option value={x.id}>{x.title}</option>}</For>
                       </select>
                     </Show>
@@ -120,15 +131,15 @@ export function App() {
                   </div>
                   <Switch>
                     <Match when={explorer.view() === "alloy"}>
-                      <Loading fallback={<p class="empty">Loading Alloy structure…</p>}>
-                        <ViewSlot what="Alloy structure" result={alloy()}>
+                      <Loading fallback={<p class="empty">{t.load.loadingView(t.load.alloy)}</p>}>
+                        <ViewSlot what={t.load.alloy} result={alloy()}>
                           {(data) => <AlloyView data={data} quintIds={quintIds()} explorer={explorer} />}
                         </ViewSlot>
                       </Loading>
                     </Match>
                     <Match when={explorer.view() === "quint"}>
-                      <Loading fallback={<p class="empty">Loading Quint state transitions…</p>}>
-                        <ViewSlot what="Quint state-transition" result={quint()}>
+                      <Loading fallback={<p class="empty">{t.load.loadingView(t.load.quint)}</p>}>
+                        <ViewSlot what={t.load.quint} result={quint()}>
                           {(data) => <QuintView data={data} alloyIds={alloyIds()} explorer={explorer} />}
                         </ViewSlot>
                       </Loading>
