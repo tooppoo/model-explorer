@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import solid from "@solidjs/vite-plugin";
 import { defineConfig, loadEnv } from "vite";
-import { isLocale, LOCALES } from "./src/client/i18n/locales";
+import { isLocale, LOCALES } from "./src/client/i18n/locales.ts";
 
 const root = fileURLToPath(new URL(".", import.meta.url)).replace(/\/$/, "");
 
