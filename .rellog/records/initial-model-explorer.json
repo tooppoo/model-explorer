@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "initial-model-explorer",
-  "revision": 3,
+  "revision": 4,
   "intent": "Browse Alloy structure and Quint state transitions of a formal model graphically from pre-generated data",
-  "outcome": "A client-side SolidJS 2 + Vite app, served as static files, shows the library lending sample as an Alloy structure graph and a Quint observed-state graph with selectable elements, details, cross-references and evidence labels (bounded check with declared expectation, sampled check, observed, manual); a generator rebuilds the display JSON from the Alloy and Quint CLIs"
+  "outcome": "A client-side SolidJS 2 + Vite app, served as static files, shows the library lending sample as an Alloy structure graph and a Quint observed-state graph with selectable elements, details, cross-references and evidence labels (bounded check with declared expectation, sampled check, observed, manual); a generator rebuilds the display JSON from the Alloy and Quint CLIs",
+  "sources": [
+    "pr:5"
+  ]
 }
