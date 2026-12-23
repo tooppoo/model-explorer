@@ -1,0 +1,618 @@
+{
+  "contractVersion": "0.1.0",
+  "modelId": "library-lending",
+  "kind": "quint",
+  "title": "Library lending — state transitions",
+  "source": {
+    "path": "models/library-lending/library_lending.qnt",
+    "moduleName": "library_lending",
+    "sha256": "d4190c35c0db22ee7a5a1cf671c1145d712c62489eaba4f517e4d5bf45b1b308",
+    "content": "// Library lending system: state-transition model.\nmodule library_lending {\n  // Lending status of a physical copy.\n  type CopyStatus = Available | Loaned\n\n  type MemberId = str\n  type CopyId = str\n\n  // Registered members.\n  pure val MEMBERS: Set[MemberId] = Set(\"m1\", \"m2\")\n\n  // Physical, lendable copies.\n  pure val COPIES: Set[CopyId] = Set(\"c1\", \"c2\")\n\n  // Lending status of every copy.\n  var status: CopyId -> CopyStatus\n\n  // The member holding each loaned copy.\n  var borrower: CopyId -> MemberId\n\n  // Every copy starts available and nobody holds anything.\n  action init = all {\n    status' = COPIES.mapBy(_ => Available),\n    borrower' = Map(),\n  }\n\n  // Member m borrows copy c, which must be available.\n  action borrow(m: MemberId, c: CopyId): bool = all {\n    m.in(MEMBERS),\n    c.in(COPIES),\n    status.get(c) == Available,\n    status' = status.set(c, Loaned),\n    borrower' = borrower.put(c, m),\n  }\n\n  // The holder of copy c returns it.\n  action returnCopy(c: CopyId): bool = all {\n    c.in(COPIES),\n    status.get(c) == Loaned,\n    status' = status.set(c, Available),\n    borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k)),\n  }\n\n  action step = any {\n    nondet m = MEMBERS.oneOf()\n    nondet c = COPIES.oneOf()\n    borrow(m, c),\n    nondet c = COPIES.oneOf()\n    returnCopy(c),\n  }\n\n  // Every loaned copy has a recorded borrower.\n  val loanedHasBorrower = COPIES.forall(c =>\n    status.get(c) == Loaned implies borrower.keys().contains(c)\n  )\n\n  // Only loaned copies have a recorded borrower.\n  val borrowerOnlyForLoaned = borrower.keys().forall(c =>\n    c.in(COPIES) and status.get(c) == Loaned\n  )\n\n  // Every borrower is a registered member.\n  val borrowerIsMember = borrower.keys().forall(c =>\n    borrower.get(c).in(MEMBERS)\n  )\n}\n"
+  },
+  "generation": {
+    "generator": "scripts/generate_data.py",
+    "tools": [
+      {
+        "name": "quint",
+        "version": "0.35.0",
+        "invocation": "quint parse --source-map; quint typecheck; quint run --backend typescript"
+      }
+    ],
+    "checks": [
+      "quint typecheck accepted the model.",
+      "Every configured invariant and the init/step actions are declared."
+    ],
+    "notes": [
+      "States and transitions are those observed in the simulation traces; other reachable states may exist.",
+      "An action without an observed transition from a state was not observed there; that does not show it is disabled.",
+      "Invariant results are sampled checks (random simulation), not proofs.",
+      "Descriptions are the comment lines directly above each declaration (builtin scanner)."
+    ]
+  },
+  "correspondences": [
+    {
+      "localId": "var:borrower",
+      "targetView": "alloy",
+      "targetId": "sig:Member",
+      "label": "borrower values are members",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "var:status",
+      "targetView": "alloy",
+      "targetId": "sig:Copy",
+      "label": "status is kept per copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "var:borrower",
+      "targetView": "alloy",
+      "targetId": "sig:Loan",
+      "label": "an active loan is a borrower entry",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "var:borrower",
+      "targetView": "alloy",
+      "targetId": "fact:NoDuplicateLoan",
+      "label": "a map holds at most one borrower per copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "action:borrow",
+      "targetView": "alloy",
+      "targetId": "pred:available",
+      "label": "borrow requires an available copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    }
+  ],
+  "variables": [
+    {
+      "id": "var:status",
+      "name": "status",
+      "type": "CopyId -> CopyStatus",
+      "description": "Lending status of every copy.",
+      "span": {
+        "startLine": 16,
+        "endLine": 16
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "var:borrower",
+      "name": "borrower",
+      "type": "CopyId -> MemberId",
+      "description": "The member holding each loaned copy.",
+      "span": {
+        "startLine": 19,
+        "endLine": 19
+      },
+      "origin": "tool-output"
+    }
+  ],
+  "actions": [
+    {
+      "id": "action:init",
+      "name": "init",
+      "role": "init",
+      "params": [],
+      "guards": [],
+      "updates": [
+        "status' = COPIES.mapBy(_ => Available)",
+        "borrower' = Map()"
+      ],
+      "description": "Every copy starts available and nobody holds anything.",
+      "span": {
+        "startLine": 22,
+        "endLine": 25
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "action:borrow",
+      "name": "borrow",
+      "role": "action",
+      "params": [
+        {
+          "name": "m",
+          "type": "MemberId"
+        },
+        {
+          "name": "c",
+          "type": "CopyId"
+        }
+      ],
+      "guards": [
+        "m.in(MEMBERS)",
+        "c.in(COPIES)",
+        "status.get(c) == Available"
+      ],
+      "updates": [
+        "status' = status.set(c, Loaned)",
+        "borrower' = borrower.put(c, m)"
+      ],
+      "description": "Member m borrows copy c, which must be available.",
+      "span": {
+        "startLine": 28,
+        "endLine": 34
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "action:returnCopy",
+      "name": "returnCopy",
+      "role": "action",
+      "params": [
+        {
+          "name": "c",
+          "type": "CopyId"
+        }
+      ],
+      "guards": [
+        "c.in(COPIES)",
+        "status.get(c) == Loaned"
+      ],
+      "updates": [
+        "status' = status.set(c, Available)",
+        "borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k))"
+      ],
+      "description": "The holder of copy c returns it.",
+      "span": {
+        "startLine": 37,
+        "endLine": 42
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "action:step",
+      "name": "step",
+      "role": "step",
+      "params": [],
+      "guards": [],
+      "updates": [],
+      "description": null,
+      "span": {
+        "startLine": 44,
+        "endLine": 50
+      },
+      "origin": "tool-output"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "inv:loanedHasBorrower",
+      "name": "loanedHasBorrower",
+      "description": "Every loaned copy has a recorded borrower.",
+      "span": {
+        "startLine": 53,
+        "endLine": 55
+      },
+      "origin": "tool-output",
+      "check": {
+        "evidence": "sampled-check",
+        "outcome": "no-violation-found",
+        "seed": "0x2a",
+        "maxSamples": 30,
+        "maxSteps": 8
+      }
+    },
+    {
+      "id": "inv:borrowerOnlyForLoaned",
+      "name": "borrowerOnlyForLoaned",
+      "description": "Only loaned copies have a recorded borrower.",
+      "span": {
+        "startLine": 58,
+        "endLine": 60
+      },
+      "origin": "tool-output",
+      "check": {
+        "evidence": "sampled-check",
+        "outcome": "no-violation-found",
+        "seed": "0x2a",
+        "maxSamples": 30,
+        "maxSteps": 8
+      }
+    },
+    {
+      "id": "inv:borrowerIsMember",
+      "name": "borrowerIsMember",
+      "description": "Every borrower is a registered member.",
+      "span": {
+        "startLine": 63,
+        "endLine": 65
+      },
+      "origin": "tool-output",
+      "check": {
+        "evidence": "sampled-check",
+        "outcome": "no-violation-found",
+        "seed": "0x2a",
+        "maxSamples": 30,
+        "maxSteps": 8
+      }
+    }
+  ],
+  "simulation": {
+    "evidence": "observed-execution",
+    "invocation": "quint run --backend typescript --mbt --no-invariant --seed 0x2a --max-samples 30 --n-traces 30 --max-steps 8",
+    "seed": "0x2a",
+    "maxSamples": 30,
+    "maxSteps": 8,
+    "traceCount": 30,
+    "stepCount": 240
+  },
+  "states": [
+    {
+      "id": "state:0",
+      "initial": true,
+      "values": {
+        "status": "Map(\"c1\" -> Available, \"c2\" -> Available)",
+        "borrower": "Map()"
+      },
+      "observedCount": 98,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:1",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c2\" -> \"m1\")"
+      },
+      "observedCount": 29,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:2",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c1\" -> \"m2\", \"c2\" -> \"m1\")"
+      },
+      "observedCount": 13,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:3",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
+        "borrower": "Map(\"c1\" -> \"m2\")"
+      },
+      "observedCount": 33,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:4",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c2\" -> \"m2\")"
+      },
+      "observedCount": 36,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:5",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
+        "borrower": "Map(\"c1\" -> \"m1\")"
+      },
+      "observedCount": 22,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:6",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c1\" -> \"m1\", \"c2\" -> \"m2\")"
+      },
+      "observedCount": 12,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:7",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c1\" -> \"m1\", \"c2\" -> \"m1\")"
+      },
+      "observedCount": 9,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:8",
+      "initial": false,
+      "values": {
+        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
+        "borrower": "Map(\"c1\" -> \"m2\", \"c2\" -> \"m2\")"
+      },
+      "observedCount": 18,
+      "origin": "tool-output"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "transition:0",
+      "from": "state:0",
+      "to": "state:1",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 21,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:1",
+      "from": "state:1",
+      "to": "state:0",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 19,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:2",
+      "from": "state:1",
+      "to": "state:2",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 5,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:3",
+      "from": "state:2",
+      "to": "state:3",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 7,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:4",
+      "from": "state:3",
+      "to": "state:2",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 8,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:5",
+      "from": "state:3",
+      "to": "state:0",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 16,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:6",
+      "from": "state:0",
+      "to": "state:4",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 22,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:7",
+      "from": "state:4",
+      "to": "state:0",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 21,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:8",
+      "from": "state:0",
+      "to": "state:3",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 18,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:9",
+      "from": "state:0",
+      "to": "state:5",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 14,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:10",
+      "from": "state:5",
+      "to": "state:6",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 6,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:11",
+      "from": "state:6",
+      "to": "state:4",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 7,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:12",
+      "from": "state:5",
+      "to": "state:7",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:13",
+      "from": "state:7",
+      "to": "state:1",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:14",
+      "from": "state:4",
+      "to": "state:8",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 9,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:15",
+      "from": "state:8",
+      "to": "state:3",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 8,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:16",
+      "from": "state:3",
+      "to": "state:8",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c2\"",
+        "m": "\"m2\""
+      },
+      "observedCount": 9,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:17",
+      "from": "state:2",
+      "to": "state:1",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:18",
+      "from": "state:1",
+      "to": "state:7",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 5,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:19",
+      "from": "state:7",
+      "to": "state:5",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:20",
+      "from": "state:5",
+      "to": "state:0",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 12,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:21",
+      "from": "state:4",
+      "to": "state:6",
+      "action": "action:borrow",
+      "args": {
+        "c": "\"c1\"",
+        "m": "\"m1\""
+      },
+      "observedCount": 6,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:22",
+      "from": "state:6",
+      "to": "state:5",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c2\""
+      },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:23",
+      "from": "state:8",
+      "to": "state:4",
+      "action": "action:returnCopy",
+      "args": {
+        "c": "\"c1\""
+      },
+      "observedCount": 7,
+      "origin": "tool-output"
+    }
+  ]
+}

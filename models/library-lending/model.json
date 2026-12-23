@@ -1,0 +1,20 @@
+{
+  "id": "library-lending",
+  "title": "Library lending",
+  "description": "Members borrow and return physical copies of books. The same copy is never lent twice at once.",
+  "alloy": {
+    "source": "library_lending.als"
+  },
+  "quint": {
+    "source": "library_lending.qnt",
+    "init": "init",
+    "step": "step",
+    "invariants": ["loanedHasBorrower", "borrowerOnlyForLoaned", "borrowerIsMember"],
+    "simulation": {
+      "seed": "0x2a",
+      "maxSamples": 30,
+      "maxSteps": 8
+    }
+  },
+  "correspondences": "correspondences.manual.json"
+}

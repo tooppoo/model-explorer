@@ -1,0 +1,39 @@
+{
+  "name": "model-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "generate:schemas": "tsx scripts/emit-schemas.ts",
+    "generate:data": "python3 scripts/generate_data.py",
+    "test": "vitest run",
+    "test:py": "python3 -m unittest discover -s scripts -p 'test_*.py'",
+    "test:e2e": "playwright test",
+    "check": "npm run typecheck && npm run test && npm run test:py && npm run build",
+    "test:cli": "reportage --fail-on-no-cases"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "@solidjs/web": "^2.0.6",
+    "ajv": "^8.20.0",
+    "solid-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@informalsystems/quint": "0.35.0",
+    "@playwright/test": "^1.66.1",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/node": "^26.6.12",
+    "json-schema-to-ts": "^3.1.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

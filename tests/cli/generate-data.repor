@@ -1,0 +1,140 @@
+document file {
+  title "Data generator CLI"
+  description ```
+    End-to-end behaviour of scripts/generate_data.py. Every case runs the generator
+    on a copy of the project inside the case workspace, so the repository is never
+    written. Cases that generate data need the Alloy CLI (ALLOY_BIN or alloy on PATH)
+    and `npm ci` for Quint.
+    ```
+}
+
+before_each {
+  $ copy-project
+  assert {
+    exit 0
+  }
+}
+
+case "help describes the options without running any tool" {
+  $ ALLOY_BIN=/nonexistent python3 scripts/generate_data.py --help
+  assert {
+    exit 0
+    stdout text contains "--format {text,json}"
+    stdout text contains "--dry-run"
+    stdout text contains "  0   success\n"
+    stdout text contains "  2   usage error\n"
+    stdout text contains "  3   invalid model or config\n"
+    stdout text contains "  4   missing or failing tool\n"
+    stdout text contains "  5   file-system failure\n"
+    stdout text contains "  70  internal error\n"
+    stderr empty
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
+case "an unknown output format is a usage error" {
+  $ python3 scripts/generate_data.py --format yaml
+  assert {
+    exit 2
+    stdout empty
+    stderr text contains "invalid choice: 'yaml'"
+  }
+}
+
+case "a missing Alloy CLI is a recoverable environment error in one JSON envelope" {
+  $ ALLOY_BIN=/nonexistent python3 scripts/generate_data.py --format json
+  assert {
+    exit 4
+    stdout empty
+    stderr text contains "\"status\": \"error\""
+    stderr text contains "\"exitCode\": 4"
+    stderr text contains "\"code\": \"TOOL_NOT_FOUND\""
+    stderr text contains "\"category\": \"environment\""
+    stderr text contains "\"recoverable\": true"
+    stderr text contains "\"fileChanges\": []"
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
+case "an unsupported Alloy construct stops generation with its source location" {
+  $ rm -r models/library-lending
+  write <"models/broken/model.json"> ```
+    {"id": "broken", "title": "Broken", "description": "", "alloy": {"source": "m.als"}, "quint": {"source": "m.qnt"}}
+    ```
+  write <"models/broken/m.als"> ```
+    sig A {}
+    fun f: A { A }
+    ```
+  write <"models/broken/m.qnt"> "module m {}\n"
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[MODEL_UNSUPPORTED_CONSTRUCT] (models/broken/m.als:2)"
+    stderr text contains "recovery:"
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
+case "generating into an empty project reproduces the committed data" {
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 0
+    stderr empty
+    stdout text contains "changed: public/data/library-lending.alloy.json (created)"
+    stdout text contains "changed: public/data/library-lending.quint.json (created)"
+    stdout text contains "changed: public/data/manifest.json (created)"
+    file <"public/data/library-lending.alloy.json"> bytes equals <"expected/library-lending.alloy.json">
+    file <"public/data/library-lending.quint.json"> bytes equals <"expected/library-lending.quint.json">
+    file <"public/data/manifest.json"> bytes equals <"expected/manifest.json">
+  }
+}
+
+case "regenerating unchanged models changes nothing" {
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 0
+  }
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 0
+    stdout text equals "up to date: 3 files\n"
+    stderr empty
+  }
+  $ python3 scripts/generate_data.py --dry-run --format json
+  assert {
+    exit 0
+    stderr empty
+    stdout text contains "\"status\": \"success\""
+    stdout text contains "\"dryRun\": true"
+    stdout text contains "\"fileChanges\": []"
+    stdout text contains "\"upToDate\": true"
+  }
+}
+
+case "a dry run reports a changed model without writing" {
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 0
+  }
+  $ printf '\n// edited\n' >> models/library-lending/library_lending.als
+  $ python3 scripts/generate_data.py --dry-run --format json
+  assert {
+    exit 0
+    stderr empty
+    stdout text contains "\"dryRun\": true"
+    stdout text contains "\"path\": \"public/data/library-lending.alloy.json\""
+    stdout text contains "\"change\": \"modified\""
+    stdout text contains "\"upToDate\": false"
+    not {
+      stdout text contains "library-lending.quint.json\",\n      \"change\""
+    }
+    file <"public/data/library-lending.alloy.json"> bytes equals <"expected/library-lending.alloy.json">
+  }
+}

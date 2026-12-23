@@ -1,0 +1,7 @@
+[
+  { "alloy": "sig:Member", "quint": "var:borrower", "label": "borrower values are members" },
+  { "alloy": "sig:Copy", "quint": "var:status", "label": "status is kept per copy" },
+  { "alloy": "sig:Loan", "quint": "var:borrower", "label": "an active loan is a borrower entry" },
+  { "alloy": "fact:NoDuplicateLoan", "quint": "var:borrower", "label": "a map holds at most one borrower per copy" },
+  { "alloy": "pred:available", "quint": "action:borrow", "label": "borrow requires an available copy" }
+]

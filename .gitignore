@@ -1,3 +1,12 @@
 .enozunu/cache
 .agents/
 .claude/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+test-results/
+playwright-report/
+tmp/
+.reportage/

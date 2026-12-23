@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  ALLOY_VERSION: "6.2.0"
+
+jobs:
+  check:
+    name: Typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Node as pinned in mise.toml (the single source of the Node version).
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: node
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r scripts/requirements-dev.txt
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:py
+      - run: npm run build
+
+  generator:
+    name: Data generator CLI (reportage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      # Node and reportage, as pinned in mise.toml.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: node github:tooppoo/reportage
+      - run: npm ci
+      - name: Cache Alloy
+        id: alloy-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/alloy-${{ env.ALLOY_VERSION }}
+          key: alloy-${{ env.ALLOY_VERSION }}-linux-amd64
+      - name: Install Alloy
+        if: steps.alloy-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/alloy.tar.gz \
+            "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v${ALLOY_VERSION}/alloy-${ALLOY_VERSION}-linux-amd64.tar.gz"
+          tar -xzf /tmp/alloy.tar.gz -C ~
+      # Includes regenerating every model and comparing byte for byte with the committed public/data.
+      - name: Run the reportage suite
+        run: reportage --fail-on-no-cases
+        env:
+          ALLOY_BIN: /home/runner/alloy-${{ env.ALLOY_VERSION }}/bin/alloy
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: reportage-artifacts
+          path: .reportage/
+          retention-days: 7
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: node
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

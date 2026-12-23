@@ -1,0 +1,15 @@
+reportage {
+  config {
+    version 1
+  }
+
+  commands {
+    command "copy-project" {
+      exec "tests/cli/copy-project.sh"
+    }
+  }
+
+  tests {
+    path "tests/cli/*.repor"
+  }
+}
