@@ -8,24 +8,16 @@ on:
 permissions:
   contents: read
 
-env:
-  PYTHON_VERSION: "3.13"
-  ALLOY_VERSION: "6.2.0"
-
 jobs:
   check:
     name: Typecheck, unit tests, build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # Node as pinned in mise.toml (the single source of the Node version).
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install -r scripts/requirements-dev.txt
+          install_args: node python
+      - run: python3 -m pip install -r scripts/requirements-dev.txt
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -37,31 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      # Node and reportage, as pinned in mise.toml.
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node github:tooppoo/reportage
+          install_args: node python github:AlloyTools/org.alloytools.alloy github:tooppoo/reportage
       - run: npm ci
-      - name: Cache Alloy
-        id: alloy-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/alloy-${{ env.ALLOY_VERSION }}
-          key: alloy-${{ env.ALLOY_VERSION }}-linux-amd64
-      - name: Install Alloy
-        if: steps.alloy-cache.outputs.cache-hit != 'true'
-        run: |
-          curl -fsSL -o /tmp/alloy.tar.gz \
-            "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v${ALLOY_VERSION}/alloy-${ALLOY_VERSION}-linux-amd64.tar.gz"
-          tar -xzf /tmp/alloy.tar.gz -C ~
       # Includes regenerating every model and comparing byte for byte with the committed public/data.
       - name: Run the reportage suite
         run: reportage --fail-on-no-cases
-        env:
-          ALLOY_BIN: /home/runner/alloy-${{ env.ALLOY_VERSION }}/bin/alloy
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:

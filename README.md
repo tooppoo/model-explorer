@@ -11,9 +11,9 @@ The sample model is a library lending system in `models/library-lending/`.
 
 | Tool | Used for | Notes |
 | --- | --- | --- |
-| Node.js | app, tests, Quint CLI | `mise install` installs the tools pinned in `mise.toml`. Quint is a pinned dev dependency. |
-| Python 3.11+ | data generator | Standard library only. Tests need `scripts/requirements-dev.txt`. |
-| Alloy 6 CLI | data generator | [Alloy releases](https://github.com/AlloyTools/org.alloytools.alloy/releases). The Linux tarball bundles a JRE. Put `alloy` on `PATH` or set `ALLOY_BIN`. |
+| Node.js | app, tests, Quint CLI | `mise install` installs Node.js, Python and Alloy as pinned in `mise.toml`. Quint is a pinned dev dependency. |
+| Python | data generator | Standard library only. Tests need `scripts/requirements-dev.txt`. |
+| Alloy CLI | data generator | The release archive bundles a JRE. To use another installation, set `ALLOY_BIN`. |
 
 You only need Python and Alloy to regenerate the data. Browsing and building use the committed JSON.
 
