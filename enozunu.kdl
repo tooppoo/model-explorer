@@ -1,0 +1,10 @@
+
+enozunu config-version=1 {
+  extends {
+    git {
+      url "https://github.com/tooppoo/catalog-agent-tools"
+      branch "main"
+      path "enozunu/base.kdl"
+    }
+  }
+}
