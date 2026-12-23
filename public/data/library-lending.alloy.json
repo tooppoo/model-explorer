@@ -1,0 +1,400 @@
+{
+  "contractVersion": "0.1.0",
+  "modelId": "library-lending",
+  "kind": "alloy",
+  "title": "Library lending — structure",
+  "source": {
+    "path": "models/library-lending/library_lending.als",
+    "moduleName": "library_lending",
+    "sha256": "10977894cacc85c97d95dac404200689d31d7c5a54707a41db998e8919193420",
+    "content": "module library_lending\n\n// Library lending system: structural model.\n\n// A registered library member who may borrow copies.\nsig Member {}\n\n// A bibliographic title. Several physical copies may share one book.\nsig Book {}\n\n// A physical, lendable copy of a book.\nsig Copy {\n  book: one Book\n}\n\n// An active loan: one member currently holds one copy.\nsig Loan {\n  member: one Member,\n  copy: one Copy\n}\n\n// The same copy is never lent out twice at the same time.\nfact NoDuplicateLoan {\n  all c: Copy | lone l: Loan | l.copy = c\n}\n\n// A copy is available when no active loan refers to it.\npred available[c: Copy] {\n  no l: Loan | l.copy = c\n}\n\n// Member m currently holds copy c.\npred holds[m: Member, c: Copy] {\n  some l: Loan | l.member = m and l.copy = c\n}\n\n// Two distinct loans never refer to the same copy.\nassert NoDoubleLending {\n  all disj l1, l2: Loan | l1.copy != l2.copy\n}\n\n// Expected to fail (`expect 1` below): the model sets no borrowing limit\n// per member, so Alloy reports a counterexample.\nassert AtMostOneCopyPerMember {\n  all m: Member | lone l: Loan | l.member = m\n}\n\nrun available for 3 expect 1\nrun holds for 3 expect 1\ncheck NoDoubleLending for 4 expect 0\ncheck AtMostOneCopyPerMember for 3 expect 1\n"
+  },
+  "generation": {
+    "generator": "scripts/generate_data.py",
+    "tools": [
+      {
+        "name": "alloy",
+        "version": "6.2.0",
+        "invocation": "alloy exec -c '*' -t json"
+      }
+    ],
+    "checks": [
+      "Signature names match the Alloy receipt.",
+      "Field names and from/to signatures match the Alloy receipt.",
+      "Every command found by the builtin extractor was executed by Alloy.",
+      "Declared command expectations match the Alloy receipt."
+    ],
+    "notes": [
+      "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner.",
+      "Descriptions are the comment lines directly above each declaration.",
+      "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis.",
+      "Command outcomes hold only within the stated scope."
+    ]
+  },
+  "correspondences": [
+    {
+      "localId": "sig:Member",
+      "targetView": "quint",
+      "targetId": "var:borrower",
+      "label": "borrower values are members",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "sig:Copy",
+      "targetView": "quint",
+      "targetId": "var:status",
+      "label": "status is kept per copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "sig:Loan",
+      "targetView": "quint",
+      "targetId": "var:borrower",
+      "label": "an active loan is a borrower entry",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "fact:NoDuplicateLoan",
+      "targetView": "quint",
+      "targetId": "var:borrower",
+      "label": "a map holds at most one borrower per copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "pred:available",
+      "targetView": "quint",
+      "targetId": "action:borrow",
+      "label": "borrow requires an available copy",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    }
+  ],
+  "signatures": [
+    {
+      "id": "sig:Member",
+      "name": "Member",
+      "abstract": false,
+      "multiplicity": "set",
+      "parent": null,
+      "description": "A registered library member who may borrow copies.",
+      "span": {
+        "startLine": 6,
+        "endLine": 6
+      },
+      "origin": "builtin-extractor"
+    },
+    {
+      "id": "sig:Book",
+      "name": "Book",
+      "abstract": false,
+      "multiplicity": "set",
+      "parent": null,
+      "description": "A bibliographic title. Several physical copies may share one book.",
+      "span": {
+        "startLine": 9,
+        "endLine": 9
+      },
+      "origin": "builtin-extractor"
+    },
+    {
+      "id": "sig:Copy",
+      "name": "Copy",
+      "abstract": false,
+      "multiplicity": "set",
+      "parent": null,
+      "description": "A physical, lendable copy of a book.",
+      "span": {
+        "startLine": 12,
+        "endLine": 14
+      },
+      "origin": "builtin-extractor"
+    },
+    {
+      "id": "sig:Loan",
+      "name": "Loan",
+      "abstract": false,
+      "multiplicity": "set",
+      "parent": null,
+      "description": "An active loan: one member currently holds one copy.",
+      "span": {
+        "startLine": 17,
+        "endLine": 20
+      },
+      "origin": "builtin-extractor"
+    }
+  ],
+  "relations": [
+    {
+      "id": "field:Copy.book",
+      "name": "book",
+      "from": "sig:Copy",
+      "multiplicity": "one",
+      "description": null,
+      "span": {
+        "startLine": 13,
+        "endLine": 13
+      },
+      "origin": "builtin-extractor",
+      "to": "sig:Book"
+    },
+    {
+      "id": "field:Loan.member",
+      "name": "member",
+      "from": "sig:Loan",
+      "multiplicity": "one",
+      "description": null,
+      "span": {
+        "startLine": 18,
+        "endLine": 18
+      },
+      "origin": "builtin-extractor",
+      "to": "sig:Member"
+    },
+    {
+      "id": "field:Loan.copy",
+      "name": "copy",
+      "from": "sig:Loan",
+      "multiplicity": "one",
+      "description": null,
+      "span": {
+        "startLine": 19,
+        "endLine": 19
+      },
+      "origin": "builtin-extractor",
+      "to": "sig:Copy"
+    }
+  ],
+  "paragraphs": [
+    {
+      "id": "fact:NoDuplicateLoan",
+      "kind": "fact",
+      "name": "NoDuplicateLoan",
+      "description": "The same copy is never lent out twice at the same time.",
+      "span": {
+        "startLine": 23,
+        "endLine": 25
+      },
+      "origin": "builtin-extractor",
+      "references": [
+        "sig:Copy",
+        "sig:Loan",
+        "field:Loan.copy"
+      ]
+    },
+    {
+      "id": "pred:available",
+      "kind": "pred",
+      "name": "available",
+      "description": "A copy is available when no active loan refers to it.",
+      "span": {
+        "startLine": 28,
+        "endLine": 30
+      },
+      "origin": "builtin-extractor",
+      "references": [
+        "sig:Copy",
+        "sig:Loan",
+        "field:Loan.copy"
+      ]
+    },
+    {
+      "id": "pred:holds",
+      "kind": "pred",
+      "name": "holds",
+      "description": "Member m currently holds copy c.",
+      "span": {
+        "startLine": 33,
+        "endLine": 35
+      },
+      "origin": "builtin-extractor",
+      "references": [
+        "sig:Member",
+        "sig:Copy",
+        "sig:Loan",
+        "field:Loan.member",
+        "field:Loan.copy"
+      ]
+    },
+    {
+      "id": "assert:NoDoubleLending",
+      "kind": "assert",
+      "name": "NoDoubleLending",
+      "description": "Two distinct loans never refer to the same copy.",
+      "span": {
+        "startLine": 38,
+        "endLine": 40
+      },
+      "origin": "builtin-extractor",
+      "references": [
+        "sig:Loan",
+        "field:Loan.copy"
+      ]
+    },
+    {
+      "id": "assert:AtMostOneCopyPerMember",
+      "kind": "assert",
+      "name": "AtMostOneCopyPerMember",
+      "description": "Expected to fail (`expect 1` below): the model sets no borrowing limit per member, so Alloy reports a counterexample.",
+      "span": {
+        "startLine": 44,
+        "endLine": 46
+      },
+      "origin": "builtin-extractor",
+      "references": [
+        "sig:Member",
+        "sig:Loan",
+        "field:Loan.member"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": "cmd:0",
+      "kind": "run",
+      "name": "available",
+      "target": "pred:available",
+      "source": "run available for 3",
+      "span": {
+        "startLine": 48,
+        "endLine": 48
+      },
+      "scope": [
+        "default 3"
+      ],
+      "outcome": "instance-found",
+      "expect": 1,
+      "instance": {
+        "Book$0": {},
+        "Copy$0": {
+          "book": [
+            [
+              "Book$0"
+            ]
+          ]
+        }
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "cmd:1",
+      "kind": "run",
+      "name": "holds",
+      "target": "pred:holds",
+      "source": "run holds for 3",
+      "span": {
+        "startLine": 49,
+        "endLine": 49
+      },
+      "scope": [
+        "default 3"
+      ],
+      "outcome": "instance-found",
+      "expect": 1,
+      "instance": {
+        "Book$0": {},
+        "Copy$0": {
+          "book": [
+            [
+              "Book$0"
+            ]
+          ]
+        },
+        "Loan$0": {
+          "member": [
+            [
+              "Member$0"
+            ]
+          ],
+          "copy": [
+            [
+              "Copy$0"
+            ]
+          ]
+        },
+        "Member$1": {}
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "cmd:2",
+      "kind": "check",
+      "name": "NoDoubleLending",
+      "target": "assert:NoDoubleLending",
+      "source": "check NoDoubleLending for 4",
+      "span": {
+        "startLine": 50,
+        "endLine": 50
+      },
+      "scope": [
+        "default 4"
+      ],
+      "outcome": "no-counterexample-found",
+      "expect": 0,
+      "instance": null,
+      "origin": "tool-output"
+    },
+    {
+      "id": "cmd:3",
+      "kind": "check",
+      "name": "AtMostOneCopyPerMember",
+      "target": "assert:AtMostOneCopyPerMember",
+      "source": "check AtMostOneCopyPerMember for 3",
+      "span": {
+        "startLine": 51,
+        "endLine": 51
+      },
+      "scope": [
+        "default 3"
+      ],
+      "outcome": "counterexample-found",
+      "expect": 1,
+      "instance": {
+        "Book$0": {},
+        "Copy$0": {
+          "book": [
+            [
+              "Book$0"
+            ]
+          ]
+        },
+        "Copy$1": {
+          "book": [
+            [
+              "Book$0"
+            ]
+          ]
+        },
+        "Loan$0": {
+          "member": [
+            [
+              "Member$0"
+            ]
+          ],
+          "copy": [
+            [
+              "Copy$1"
+            ]
+          ]
+        },
+        "Loan$1": {
+          "member": [
+            [
+              "Member$0"
+            ]
+          ],
+          "copy": [
+            [
+              "Copy$0"
+            ]
+          ]
+        },
+        "Member$1": {}
+      },
+      "origin": "tool-output"
+    }
+  ]
+}

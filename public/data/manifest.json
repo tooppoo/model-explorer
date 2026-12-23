@@ -1,0 +1,14 @@
+{
+  "contractVersion": "0.1.0",
+  "models": [
+    {
+      "id": "library-lending",
+      "title": "Library lending",
+      "description": "Members borrow and return physical copies of books. The same copy is never lent twice at once.",
+      "views": {
+        "alloy": "library-lending.alloy.json",
+        "quint": "library-lending.quint.json"
+      }
+    }
+  ]
+}
