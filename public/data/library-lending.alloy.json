@@ -2,7 +2,7 @@
   "contractVersion": "0.1.0",
   "modelId": "library-lending",
   "kind": "alloy",
-  "title": "Library lending — structure",
+  "title": "Library lending",
   "source": {
     "path": "models/library-lending/library_lending.als",
     "moduleName": "library_lending",
@@ -19,16 +19,40 @@
       }
     ],
     "checks": [
-      "Signature names match the Alloy receipt.",
-      "Field names and from/to signatures match the Alloy receipt.",
-      "Every command found by the builtin extractor was executed by Alloy.",
-      "Declared command expectations match the Alloy receipt."
+      {
+        "id": "alloy.signatures-match-receipt",
+        "text": "Signature names match the Alloy receipt."
+      },
+      {
+        "id": "alloy.fields-match-receipt",
+        "text": "Field names and from/to signatures match the Alloy receipt."
+      },
+      {
+        "id": "alloy.commands-executed",
+        "text": "Every command found by the builtin extractor was executed by Alloy."
+      },
+      {
+        "id": "alloy.expectations-match-receipt",
+        "text": "Declared command expectations match the Alloy receipt."
+      }
     ],
     "notes": [
-      "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner.",
-      "Descriptions are the comment lines directly above each declaration.",
-      "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis.",
-      "Command outcomes hold only within the stated scope."
+      {
+        "id": "alloy.scanner-scope",
+        "text": "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner."
+      },
+      {
+        "id": "descriptions-from-comments",
+        "text": "Descriptions are the comment lines directly above each declaration."
+      },
+      {
+        "id": "alloy.references-lexical",
+        "text": "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis."
+      },
+      {
+        "id": "alloy.bounded-scope",
+        "text": "Command outcomes hold only within the stated scope."
+      }
     ]
   },
   "correspondences": [

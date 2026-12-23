@@ -4,6 +4,8 @@ import type { AlloyViewData, Correspondence, QuintViewData, Span, ViewKind } fro
 import {
   expectationMet,
   indexAlloy,
+  stateLabel,
+  variablesSpan,
   indexQuint,
   stateActivity,
   transitionLabel,
@@ -44,7 +46,7 @@ export function Ref(props: { explorer: Explorer; view: ViewKind; id: string; kno
   );
 }
 
-export function SourceExcerpt(props: { content: string; span: Span; path: string }) {
+export function SourceExcerpt(props: { content: string; span: Span; path: string; toggle?: boolean }) {
   const [whole, setWhole] = createSignal(false);
   const lines = () => props.content.split("\n");
   const shown = () =>
@@ -61,9 +63,11 @@ export function SourceExcerpt(props: { content: string; span: Span; path: string
           {props.path}:{props.span.startLine}
           {props.span.endLine !== props.span.startLine ? `–${props.span.endLine}` : ""}
         </span>
-        <button type="button" class="link" onClick={() => setWhole(!whole())}>
-          {whole() ? "Show definition only" : "Show whole file"}
-        </button>
+        <Show when={props.toggle !== false}>
+          <button type="button" class="link" onClick={() => setWhole(!whole())}>
+            {whole() ? "Show definition only" : "Show whole file"}
+          </button>
+        </Show>
       </header>
       <pre>
         <For each={shown()}>
@@ -177,7 +181,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
   };
 
   return (
-    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={props.data.title} selectedMissing={selected()} />}>
+    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={`${props.data.title} — ${props.data.kind === "alloy" ? "structure" : "state transitions"}`} selectedMissing={selected()} />}>
       <Match when={as("signature")}>
         {(s) => (
           <article>
@@ -327,7 +331,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     </Ref>
   );
   const actionName = (id: string) => props.data.actions.find((a) => a.id === id)?.name ?? id;
-  const stateName = (id: string) => `S${id.replace("state:", "")}`;
+  const stateName = (id: string) => stateLabel(props.data, id);
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
     <Correspondences explorer={props.explorer} items={props.data.correspondences.filter((c) => c.localId === id)} targetIds={props.alloyIds} />
@@ -341,7 +345,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
   );
 
   return (
-    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={props.data.title} selectedMissing={selected()} />}>
+    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={`${props.data.title} — ${props.data.kind === "alloy" ? "structure" : "state transitions"}`} selectedMissing={selected()} />}>
       <Match when={as("variable")}>
         {(v) => (
           <article>
@@ -445,6 +449,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                   {(t) => <li>{ref(t.from, stateName(t.from))} → {ref(t.id, transitionLabel(props.data, t))}</li>}
                 </For>
               </ul>
+              <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
             </article>
           );
         }}
@@ -463,6 +468,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 {Object.entries(t().args).map(([k, v]) => `${k} = ${v}`).join(", ") || <span class="muted">none</span>}
               </Field>
             </dl>
+            <Show when={props.data.actions.find((a) => a.id === t().action)}>{(a) => <>{source(a().span)}</>}</Show>
           </article>
         )}
       </Match>
@@ -509,15 +515,22 @@ function Overview(props: {
         </li>
       </ul>
       <h3>Checks passed during generation</h3>
-      <ul><For each={props.generation.checks}>{(c) => <li>{c}</li>}</For></ul>
+      <ul><For each={props.generation.checks}>{(c) => <li>{c.text}</li>}</For></ul>
       <h3>Notes</h3>
-      <ul><For each={props.generation.notes}>{(n) => <li>{n}</li>}</For></ul>
+      <ul><For each={props.generation.notes}>{(n) => <li>{n.text}</li>}</For></ul>
       <h3>Legend</h3>
       <ul class="legend">
         <li><Origin origin="tool-output" /> {ORIGIN_TEXT["tool-output"][1]}</li>
         <li><Origin origin="builtin-extractor" /> {ORIGIN_TEXT["builtin-extractor"][1]}</li>
         <li><Origin origin="manual-annotation" /> {ORIGIN_TEXT["manual-annotation"][1]}</li>
       </ul>
+      <h3>Whole source</h3>
+      <SourceExcerpt
+        content={props.source.content}
+        span={{ startLine: 1, endLine: props.source.content.split("\n").length }}
+        path={props.source.path}
+        toggle={false}
+      />
     </article>
   );
 }

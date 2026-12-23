@@ -92,6 +92,37 @@ class ItfFormatTest(unittest.TestCase):
         self.assertEqual(g.format_itf({"a": {"#bigint": "-3"}}), "{ a: -3 }")
 
 
+class StateLabelTest(unittest.TestCase):
+    unit = {"#tup": []}
+
+    def variant(self, tag):
+        return {"tag": tag, "value": self.unit}
+
+    def test_maps_sharing_a_key_type_are_listed_per_key(self):
+        label = g.state_labeler(["status", "borrower", "day"], {"status": "CopyId", "borrower": "CopyId", "day": None})
+        values = {
+            "status": {"#map": [["c2", self.variant("Available")], ["c1", self.variant("Loaned")]]},
+            "borrower": {"#map": [["c1", "m2"]]},
+            "day": {"#bigint": "3"},
+        }
+        self.assertEqual(label(values), "c1: Loaned(m2) · c2: Available | day=3")
+
+    def test_a_missing_entry_is_marked_when_other_values_exist(self):
+        label = g.state_labeler(["a", "b", "c"], {"a": "K", "b": "K", "c": "K"})
+        values = {"a": {"#map": [["k", "A"]]}, "b": {"#map": []}, "c": {"#map": [["k", "C"]]}}
+        self.assertEqual(label(values), "k: A(-, C)")
+
+    def test_maps_with_different_key_types_form_separate_groups(self):
+        label = g.state_labeler(["copies", "members"], {"copies": "CopyId", "members": "MemberId"})
+        values = {"copies": {"#map": [["c1", "x"]]}, "members": {"#map": []}}
+        self.assertEqual(label(values), "c1: x | members: empty")
+
+    def test_colliding_labels_are_disambiguated_by_state_number(self):
+        trace = [{"x": "1", "mbt::actionTaken": "init"}, {"x": {"#bigint": "1"}, "mbt::actionTaken": "inc"}]
+        states, _, _ = g.build_state_graph([trace], ["x"], ACTIONS, g.state_labeler(["x"], {}))
+        self.assertEqual([s["label"] for s in states], ["x=1 #0", "x=1 #1"])
+
+
 # ------------------------------------------------ property: trace aggregation
 #
 # Requirement: the state graph shows exactly the observed states and steps.
@@ -141,7 +172,8 @@ class StateGraphPropertyTest(unittest.TestCase):
     @settings(max_examples=300, deadline=None)
     @given(st.lists(trace, max_size=6))
     def test_graph_is_exactly_the_observed_states_and_steps(self, traces):
-        states, transitions, steps = g.build_state_graph(traces, VARS, ACTIONS)
+        states, transitions, steps = g.build_state_graph(traces, VARS, ACTIONS, g.state_labeler(VARS, {}))
+        self.assertEqual(len({s["label"] for s in states}), len(states), "distinct states must not share a label")
         all_states = [s for t in traces for s in t]
 
         # distinct states <-> semantically distinct valuations
@@ -167,6 +199,20 @@ class StateGraphPropertyTest(unittest.TestCase):
                 key = (id_of[semantic_state(prev)], id_of[semantic_state(cur)], ACTIONS[cur["mbt::actionTaken"]],
                        json.dumps(args, sort_keys=True))
                 self.assertIn(key, edges)
+
+    @settings(max_examples=200, deadline=None)
+    @given(st.dictionaries(st.sampled_from(["c1", "c2", "c3"]), st.sampled_from(["A", "B"]), max_size=3),
+           st.dictionaries(st.sampled_from(["c1", "c2", "c3"]), st.sampled_from(["m1", "m2"]), max_size=3),
+           st.randoms(use_true_random=False))
+    def test_label_does_not_depend_on_map_entry_order(self, status, holder, rnd):
+        label = g.state_labeler(["status", "holder"], {"status": "CopyId", "holder": "CopyId"})
+        def as_map(d, shuffle):
+            items = [[k, v] for k, v in d.items()]
+            if shuffle:
+                rnd.shuffle(items)
+            return {"#map": items}
+        self.assertEqual(label({"status": as_map(status, False), "holder": as_map(holder, False)}),
+                         label({"status": as_map(status, True), "holder": as_map(holder, True)}))
 
     def test_unknown_action_is_rejected(self):
         bad = [[{"x": 1, "y": 1, "mbt::actionTaken": "init"}, {"x": 2, "y": 1, "mbt::actionTaken": "nope"}]]

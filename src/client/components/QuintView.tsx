@@ -2,21 +2,20 @@ import { createMemo, Show } from "solid-js";
 import type { QuintViewData } from "../../shared/contract";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import type { GraphEdge, GraphNode } from "../graph/layout";
-import { compactValue, quintHighlight, transitionLabel, type Explorer } from "../state/explorer";
+import { quintHighlight, transitionLabel, type Explorer } from "../state/explorer";
 import { InvariantCheck, QuintDetail } from "./DetailPane";
 import { ListSection } from "./ListSection";
 
 export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<string> | null; explorer: Explorer }) {
   const selected = () => props.explorer.selected("quint");
   const select = (id: string | null) => props.explorer.select(id);
-  const stateName = (id: string) => `S${id.replace("state:", "")}`;
 
   const nodes = createMemo<GraphNode[]>(() =>
     props.data.states.map((s) => ({
       id: s.id,
-      title: stateName(s.id),
+      title: s.label,
       tag: s.initial ? "initial" : undefined,
-      lines: Object.entries(s.values).map(([k, v]) => `${k} = ${compactValue(v)}`),
+      lines: [],
     })),
   );
   const edges = createMemo<GraphEdge[]>(() =>
@@ -44,7 +43,7 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
           label={(i) => i.name}
           extra={(i) => <InvariantCheck check={i.check} />}
         />
-        <ListSection title="Observed states" items={props.data.states} selected={selected()} onSelect={select} label={(s) => stateName(s.id)} />
+        <ListSection title="Observed states" items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />
       </nav>
       <main class="canvas">
         <Show

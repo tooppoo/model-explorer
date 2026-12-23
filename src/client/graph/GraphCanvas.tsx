@@ -26,6 +26,8 @@ const labelPosition = (e: { points: Point[]; labelAt: Point }) => {
   return e.points.length && !(e.labelAt.x || e.labelAt.y) ? { x: mid.x, y: mid.y } : { x: e.labelAt.x, y: e.labelAt.y };
 };
 
+const MIN_FIT = 0.75;
+
 const path = (points: Point[]) => points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
 
 export function GraphCanvas(props: Props) {
@@ -39,8 +41,9 @@ export function GraphCanvas(props: Props) {
     const { width, height } = layout;
     const box = svg.getBoundingClientRect();
     if (!width || !height || !box.width) return;
-    const k = Math.min(box.width / width, box.height / height, 1.5);
-    setView({ k, x: (box.width - width * k) / 2, y: (box.height - height * k) / 2 });
+    // Never shrink below MIN_FIT so text stays readable; an oversized graph starts at its top-left and pans.
+    const k = Math.max(MIN_FIT, Math.min(box.width / width, box.height / height, 1.5));
+    setView({ k, x: Math.max(0, (box.width - width * k) / 2), y: Math.max(0, (box.height - height * k) / 2) });
   };
   // Refit whenever the layout changes; apply runs after the DOM is updated.
   createEffect(
@@ -138,7 +141,7 @@ export function GraphCanvas(props: Props) {
                 onClick={select(n.id)}
               >
                 <rect width={n.width} height={n.height} rx="6" />
-                <text x="12" y="20" class="node-title">
+                <text x="14" y="23" class="node-title">
                   {n.title}
                   <Show when={n.tag}>
                     <tspan class="node-tag"> «{n.tag}»</tspan>
@@ -146,7 +149,7 @@ export function GraphCanvas(props: Props) {
                 </text>
                 <For each={n.lines}>
                   {(line, i) => (
-                    <text x="12" y={20 + 16 * (i() + 1)} class="node-line">
+                    <text x="14" y={23 + 19 * (i() + 1)} class="node-line">
                       {line}
                     </text>
                   )}

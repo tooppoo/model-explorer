@@ -31,7 +31,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_VERSION = "0.1.0"
@@ -142,6 +142,11 @@ def tool_version(argv: list[str], tool: str) -> str:
     if proc.returncode != 0:
         raise tool_failed(tool, proc, "")
     return proc.stdout.strip().splitlines()[-1].strip()
+
+
+def statements(*items: tuple[str, str]) -> list[dict[str, str]]:
+    """Generation checks/notes: a stable id (for translation by clients) and English text."""
+    return [{"id": i, "text": t} for i, t in items]
 
 
 def source_info(path: Path, module_name: str) -> dict[str, Any]:
@@ -427,12 +432,12 @@ def merge_alloy(extracted: dict[str, Any], receipt: dict[str, Any], rel_path: st
             "instance": alloy_instance(solutions[0]) if found else None,
             "origin": "tool-output",
         })
-    checks = [
-        "Signature names match the Alloy receipt.",
-        "Field names and from/to signatures match the Alloy receipt.",
-        "Every command found by the builtin extractor was executed by Alloy.",
-        "Declared command expectations match the Alloy receipt.",
-    ]
+    checks = statements(
+        ("alloy.signatures-match-receipt", "Signature names match the Alloy receipt."),
+        ("alloy.fields-match-receipt", "Field names and from/to signatures match the Alloy receipt."),
+        ("alloy.commands-executed", "Every command found by the builtin extractor was executed by Alloy."),
+        ("alloy.expectations-match-receipt", "Declared command expectations match the Alloy receipt."),
+    )
     return commands, checks
 
 
@@ -453,7 +458,7 @@ def build_alloy_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
         "contractVersion": CONTRACT_VERSION,
         "modelId": config["id"],
         "kind": "alloy",
-        "title": f"{config['title']} — structure",
+        "title": config["title"],
         "source": source_info(path, extracted["moduleName"]),
         "generation": {
             "generator": GENERATOR,
@@ -463,12 +468,12 @@ def build_alloy_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
                 "invocation": "alloy exec -c '*' -t json",
             }],
             "checks": checks,
-            "notes": [
-                "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner.",
-                "Descriptions are the comment lines directly above each declaration.",
-                "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis.",
-                "Command outcomes hold only within the stated scope.",
-            ],
+            "notes": statements(
+                ("alloy.scanner-scope", "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner."),
+                ("descriptions-from-comments", "Descriptions are the comment lines directly above each declaration."),
+                ("alloy.references-lexical", "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis."),
+                ("alloy.bounded-scope", "Command outcomes hold only within the stated scope."),
+            ),
         },
         "correspondences": [],
         "signatures": extracted["signatures"],
@@ -597,11 +602,18 @@ def canonical(v: Any) -> str:
     return json.dumps(v, sort_keys=True, ensure_ascii=False)
 
 
-def build_state_graph(traces: list[list[dict[str, Any]]], var_names: list[str], action_ids: dict[str, str]):
+def build_state_graph(
+    traces: list[list[dict[str, Any]]],
+    var_names: list[str],
+    action_ids: dict[str, str],
+    label: Callable[[dict[str, Any]], str] | None = None,
+):
     """Aggregate MBT ITF traces into distinct observed states and transitions.
 
     Every ITF state carries `mbt::actionTaken` and `mbt::nondetPicks`. The first
     state of each trace is initial; each later state is reached by one step.
+    `label` names a state from its normalized variable values; labels are made
+    unique by appending the state number when two states would share one.
     """
     states: dict[str, dict[str, Any]] = {}
     transitions: dict[tuple, dict[str, Any]] = {}
@@ -613,6 +625,7 @@ def build_state_graph(traces: list[list[dict[str, Any]]], var_names: list[str], 
         if key not in states:
             states[key] = {
                 "id": f"state:{len(states)}",
+                **({"label": label(values)} if label else {}),
                 "initial": False,
                 "values": {name: format_itf(values[name]) for name in var_names},
                 "observedCount": 0,
@@ -652,7 +665,63 @@ def build_state_graph(traces: list[list[dict[str, Any]]], var_names: list[str], 
                 transitions[key]["observedCount"] += 1
                 steps += 1
             previous = current
-    return list(states.values()), list(transitions.values()), steps
+    result = list(states.values())
+    if label:
+        seen: dict[str, int] = {}
+        for s in result:
+            seen[s["label"]] = seen.get(s["label"], 0) + 1
+        for s in result:
+            if seen[s["label"]] > 1:
+                s["label"] = f"{s['label']} #{s['id'].removeprefix('state:')}"
+    return result, list(transitions.values()), steps
+
+
+def compact_itf(v: Any) -> str:
+    """Short rendering for labels: strings unquoted, unit variants by tag."""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, dict):
+        if "#map" in v:
+            return "{" + ", ".join(f"{compact_itf(k)}: {compact_itf(x)}" for k, x in v["#map"]) + "}"
+        if "#set" in v:
+            return "{" + ", ".join(compact_itf(x) for x in v["#set"]) + "}"
+        if "#tup" in v:
+            return "(" + ", ".join(compact_itf(x) for x in v["#tup"]) + ")"
+        if set(v) == {"tag", "value"}:
+            inner = v["value"]
+            return v["tag"] if isinstance(inner, dict) and inner.get("#tup") == [] else f"{v['tag']}({compact_itf(inner)})"
+    return format_itf(v)
+
+
+def state_labeler(var_names: list[str], key_types: dict[str, str | None]) -> Callable[[dict[str, Any]], str]:
+    """Label a state by grouping map-typed variables that share a declared key type.
+
+    Within a group each key is listed once with the first variable's value and
+    the other variables' values in parentheses (`c1: Loaned(m2)`); a missing
+    entry is shown as `-`, and the parentheses are omitted when every other
+    variable lacks the key. Other variables follow as `name=value`.
+    """
+    groups: dict[str, list[str]] = {}
+    for name in var_names:
+        if key_types.get(name):
+            groups.setdefault(key_types[name], []).append(name)
+
+    def label(values: dict[str, Any]) -> str:
+        parts = []
+        for names in groups.values():
+            maps = {n: {canonical(k): (k, x) for k, x in values[n].get("#map", [])} for n in names}
+            keys = sorted({k for m in maps.values() for k in m})
+            entries = []
+            for k in keys:
+                key_value = next(m[k][0] for m in maps.values() if k in m)
+                vals = [compact_itf(maps[n][k][1]) if k in maps[n] else "-" for n in names]
+                rest = vals[1:] if any(v != "-" for v in vals[1:]) else []
+                entries.append(f"{compact_itf(key_value)}: {vals[0]}" + (f"({', '.join(rest)})" if rest else ""))
+            parts.append(" · ".join(entries) if entries else f"{', '.join(names)}: empty")
+        parts += [f"{n}={compact_itf(values[n])}" for n in var_names if not key_types.get(n)]
+        return " | ".join(parts)
+
+    return label
 
 
 def quint_run(quint: list[str], path: Path, rel: str, sim: dict[str, Any], init: str, step: str, extra: list[str]):
@@ -751,13 +820,19 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
     trace_files = sorted(trace_dir.glob("t_*.itf.json"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
     traces = [json.loads(p.read_text(encoding="utf-8"))["states"] for p in trace_files]
     action_ids = {a["name"]: a["id"] for a in actions}
-    states, transitions, steps = build_state_graph(traces, [v["name"] for v in variables], action_ids)
+    var_names = [v["name"] for v in variables]
+    key_types = {
+        d["name"]: (sm.slice(d["typeAnnotation"]["arg"]) if d["typeAnnotation"].get("kind") == "fun" else None)
+        for d in module["declarations"]
+        if d["kind"] == "var"
+    }
+    states, transitions, steps = build_state_graph(traces, var_names, action_ids, state_labeler(var_names, key_types))
 
     return {
         "contractVersion": CONTRACT_VERSION,
         "modelId": config["id"],
         "kind": "quint",
-        "title": f"{config['title']} — state transitions",
+        "title": config["title"],
         "source": source_info(path, module["name"]),
         "generation": {
             "generator": GENERATOR,
@@ -766,13 +841,17 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
                 "version": tool_version([*quint, "--version"], "quint"),
                 "invocation": "quint parse --source-map; quint typecheck; quint run --backend typescript",
             }],
-            "checks": ["quint typecheck accepted the model.", "Every configured invariant and the init/step actions are declared."],
-            "notes": [
-                "States and transitions are those observed in the simulation traces; other reachable states may exist.",
-                "An action without an observed transition from a state was not observed there; that does not show it is disabled.",
-                "Invariant results are sampled checks (random simulation), not proofs.",
-                "Descriptions are the comment lines directly above each declaration (builtin scanner).",
-            ],
+            "checks": statements(
+                ("quint.typecheck", "quint typecheck accepted the model."),
+                ("quint.config-declared", "Every configured invariant and the init/step actions are declared."),
+            ),
+            "notes": statements(
+                ("quint.observed-only", "States and transitions are those observed in the simulation traces; other reachable states may exist."),
+                ("quint.unobserved-not-disabled", "An action without an observed transition from a state was not observed there; that does not show it is disabled."),
+                ("quint.sampled-not-proof", "Invariant results are sampled checks (random simulation), not proofs."),
+                ("quint.state-labels", "State labels list map-typed variables grouped by declared key type: each key once, the first variable's value, then the others in parentheses when present."),
+                ("descriptions-from-comments", "Descriptions are the comment lines directly above each declaration."),
+            ),
         },
         "correspondences": [],
         "variables": variables,
