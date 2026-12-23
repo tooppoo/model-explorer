@@ -39,9 +39,9 @@ export interface Layout {
   height: number;
 }
 
-const CHAR = 7.4;
-const LINE = 16;
-const PAD = 12;
+const CHAR = 8.6;
+const LINE = 19;
+const PAD = 14;
 
 function nodeSize(n: GraphNode): { width: number; height: number } {
   const longest = Math.max(n.title.length + (n.tag ? n.tag.length + 3 : 0), ...n.lines.map((l) => l.length));

@@ -3,6 +3,7 @@
 .claude/
 node_modules/
 dist/
+dist-ja/
 __pycache__/
 *.pyc
 .venv/

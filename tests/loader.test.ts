@@ -15,23 +15,26 @@ describe("loadJson", () => {
 
   it("reports HTTP failures", async () => {
     const r = await loadJson("q.json", parseQuintView, respond("", 404));
-    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("HTTP 404") });
+    expect(r).toMatchObject({ ok: false, reason: { kind: "http", url: "q.json", status: 404 } });
   });
 
   it("reports network failures", async () => {
     const offline = (async () => {
       throw new TypeError("Failed to fetch");
     }) as typeof fetch;
-    expect(await loadJson("q.json", parseQuintView, offline)).toMatchObject({ ok: false });
+    expect(await loadJson("q.json", parseQuintView, offline)).toMatchObject({
+      ok: false,
+      reason: { kind: "network", detail: "Failed to fetch" },
+    });
   });
 
   it("reports malformed JSON", async () => {
-    expect(await loadJson("q.json", parseQuintView, respond("{"))).toMatchObject({ ok: false, problems: [] });
+    expect(await loadJson("q.json", parseQuintView, respond("{"))).toMatchObject({ ok: false, reason: { kind: "json" }, problems: [] });
   });
 
   it("lists contract violations", async () => {
     const r = await loadJson("q.json", parseQuintView, respond('{"kind":"quint"}'));
-    expect(r.ok).toBe(false);
+    expect(r).toMatchObject({ ok: false, reason: { kind: "contract", subject: "Quint view" } });
     if (!r.ok) expect(r.problems.length).toBeGreaterThan(0);
   });
 });

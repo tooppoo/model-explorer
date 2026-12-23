@@ -1,9 +1,12 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { AlloyViewData, Correspondence, QuintViewData, Span, ViewKind } from "../../shared/contract";
+import { statementText, t } from "../i18n";
 import {
   expectationMet,
   indexAlloy,
+  stateLabel,
+  variablesSpan,
   indexQuint,
   stateActivity,
   transitionLabel,
@@ -16,16 +19,12 @@ import {
 
 type ItemOf<E, K> = Extract<E, { kind: K }> extends { item: infer I } ? I : never;
 
-const ORIGIN_TEXT = {
-  "tool-output": ["tool output", "Taken from the model tool's structured output."],
-  "builtin-extractor": ["builtin extractor", "Found by this repository's source scanner, not by the model tool."],
-  "manual-annotation": ["manual", "Hand-written auxiliary data."],
-} as const;
+type OriginKind = keyof typeof t.origin;
 
-export function Origin(props: { origin: keyof typeof ORIGIN_TEXT }) {
+export function Origin(props: { origin: OriginKind }) {
   return (
-    <span class={`badge origin-${props.origin}`} title={ORIGIN_TEXT[props.origin][1]}>
-      {ORIGIN_TEXT[props.origin][0]}
+    <span class={`badge origin-${props.origin}`} title={t.origin[props.origin].title}>
+      {t.origin[props.origin].label}
     </span>
   );
 }
@@ -36,7 +35,7 @@ export function Badge(props: { tone: "ok" | "bad" | "info" | "unknown"; title?: 
 
 export function Ref(props: { explorer: Explorer; view: ViewKind; id: string; known: boolean; children?: JSX.Element }) {
   return (
-    <Show when={props.known} fallback={<span class="missing" title="Referenced element is not in the data">⚠ missing: {props.id}</span>}>
+    <Show when={props.known} fallback={<span class="missing" title={t.detail.missingTitle}>{t.detail.missing(props.id)}</span>}>
       <button type="button" class="ref" onClick={() => props.explorer.navigate(props.view, props.id)}>
         {props.children ?? props.id}
       </button>
@@ -44,7 +43,7 @@ export function Ref(props: { explorer: Explorer; view: ViewKind; id: string; kno
   );
 }
 
-export function SourceExcerpt(props: { content: string; span: Span; path: string }) {
+export function SourceExcerpt(props: { content: string; span: Span; path: string; toggle?: boolean }) {
   const [whole, setWhole] = createSignal(false);
   const lines = () => props.content.split("\n");
   const shown = () =>
@@ -61,9 +60,11 @@ export function SourceExcerpt(props: { content: string; span: Span; path: string
           {props.path}:{props.span.startLine}
           {props.span.endLine !== props.span.startLine ? `–${props.span.endLine}` : ""}
         </span>
-        <button type="button" class="link" onClick={() => setWhole(!whole())}>
-          {whole() ? "Show definition only" : "Show whole file"}
-        </button>
+        <Show when={props.toggle !== false}>
+          <button type="button" class="link" onClick={() => setWhole(!whole())}>
+            {whole() ? t.detail.showDefinition : t.detail.showWhole}
+          </button>
+        </Show>
       </header>
       <pre>
         <For each={shown()}>
@@ -92,7 +93,7 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
   return (
     <Show when={props.items.length}>
       <h3>
-        Correspondences <Badge tone="unknown" title="Declared by hand. Not evidence of semantic agreement.">manual · unverified</Badge>
+        {t.detail.correspondences} <Badge tone="unknown" title={t.detail.manualUnverifiedTitle}>{t.detail.manualUnverified}</Badge>
       </h3>
       <ul class="refs">
         <For each={props.items}>
@@ -110,7 +111,7 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
   );
 }
 
-function Header(props: { kind: string; name: string; origin: keyof typeof ORIGIN_TEXT; children?: JSX.Element }) {
+function Header(props: { kind: string; name: string; origin: OriginKind; children?: JSX.Element }) {
   return (
     <header class="detail-header">
       <span class="kind">{props.kind}</span>
@@ -125,18 +126,19 @@ function Header(props: { kind: string; name: string; origin: keyof typeof ORIGIN
 
 // ------------------------------------------------------------------- Alloy
 
-const OUTCOME: Record<string, [string, "ok" | "bad" | "info"]> = {
-  "instance-found": ["instance found", "info"],
-  "no-instance-found": ["no instance within scope", "bad"],
-  "counterexample-found": ["counterexample found", "bad"],
-  "no-counterexample-found": ["no counterexample within scope", "ok"],
+type Outcome = AlloyViewData["commands"][number]["outcome"];
+
+const OUTCOME_TONE: Record<Outcome, "ok" | "bad" | "info"> = {
+  "instance-found": "info",
+  "no-instance-found": "bad",
+  "counterexample-found": "bad",
+  "no-counterexample-found": "ok",
 };
 
-export function AlloyOutcome(props: { outcome: string; scope: string[] }) {
-  const entry = () => OUTCOME[props.outcome] ?? [props.outcome, "info"];
+export function AlloyOutcome(props: { outcome: Outcome; scope: string[] }) {
   return (
-    <Badge tone={entry()[1]} title={`Bounded check by Alloy (scope: ${props.scope.join(", ")}). Not a proof beyond the scope.`}>
-      {entry()[0]}
+    <Badge tone={OUTCOME_TONE[props.outcome]} title={t.outcome.title(props.scope.join(", "))}>
+      {t.outcome[props.outcome]}
     </Badge>
   );
 }
@@ -146,9 +148,9 @@ export function AlloyExpectation(props: { command: { outcome: string; expect: 0 
     <Show when={expectationMet(props.command) !== null}>
       <Show
         when={expectationMet(props.command)}
-        fallback={<Badge tone="bad" title={`Declared expect ${props.command.expect}; Alloy reported otherwise.`}>unexpected</Badge>}
+        fallback={<Badge tone="bad" title={t.expectation.unmetTitle(props.command.expect ?? 0)}>{t.expectation.unmet}</Badge>}
       >
-        <Badge tone="ok" title={`Matches the declared expect ${props.command.expect}.`}>as expected</Badge>
+        <Badge tone="ok" title={t.expectation.metTitle(props.command.expect ?? 0)}>{t.expectation.met}</Badge>
       </Show>
     </Show>
   );
@@ -177,27 +179,27 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
   };
 
   return (
-    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={props.data.title} selectedMissing={selected()} />}>
+    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={t.viewTitle.alloy(props.data.title)} selectedMissing={selected()} />}>
       <Match when={as("signature")}>
         {(s) => (
           <article>
-            <Header kind="signature" name={s().name} origin={s().origin}>
-              <Show when={s().abstract}><Badge tone="info">abstract</Badge></Show>
-              <Badge tone="info" title="Signature multiplicity">{s().multiplicity}</Badge>
+            <Header kind={t.detail.kind.signature} name={s().name} origin={s().origin}>
+              <Show when={s().abstract}><Badge tone="info">{t.graph.tagAbstract}</Badge></Show>
+              <Badge tone="info" title={t.detail.sigMultiplicityTitle}>{s().multiplicity}</Badge>
             </Header>
             <Show when={s().description}><p>{s().description}</p></Show>
             <dl>
-              <Show when={s().parent}>{(p) => <Field label="extends">{ref(p())}</Field>}</Show>
+              <Show when={s().parent}>{(p) => <Field label={t.detail.field.extends}>{ref(p())}</Field>}</Show>
             </dl>
-            <h3>Relations</h3>
+            <h3>{t.detail.relations}</h3>
             <ul class="refs">
-              <For each={props.data.relations.filter((r) => r.from === s().id || r.to === s().id)} fallback={<li class="muted">none</li>}>
+              <For each={props.data.relations.filter((r) => r.from === s().id || r.to === s().id)} fallback={<li class="muted">{t.detail.none}</li>}>
                 {(r) => <li>{ref(r.id, `${name(r.from)}.${r.name}: ${r.multiplicity} ${name(r.to)}`)}</li>}
               </For>
             </ul>
-            <h3>Mentioned in</h3>
+            <h3>{t.detail.mentionedIn}</h3>
             <ul class="refs">
-              <For each={props.data.paragraphs.filter((p) => p.references.includes(s().id))} fallback={<li class="muted">none</li>}>
+              <For each={props.data.paragraphs.filter((p) => p.references.includes(s().id))} fallback={<li class="muted">{t.detail.none}</li>}>
                 {(p) => <li>{ref(p.id, `${p.kind} ${p.name}`)}</li>}
               </For>
             </ul>
@@ -209,18 +211,18 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("relation")}>
         {(r) => (
           <article>
-            <Header kind="relation" name={`${name(r().from)}.${r().name}`} origin={r().origin}>
-              <Badge tone="info" title="Field multiplicity">{r().multiplicity}</Badge>
+            <Header kind={t.detail.kind.relation} name={`${name(r().from)}.${r().name}`} origin={r().origin}>
+              <Badge tone="info" title={t.detail.fieldMultiplicityTitle}>{r().multiplicity}</Badge>
             </Header>
             <Show when={r().description}><p>{r().description}</p></Show>
             <dl>
-              <Field label="from">{ref(r().from)}</Field>
-              <Field label="to">{ref(r().to)}</Field>
-              <Field label="multiplicity">each {name(r().from)} relates to {r().multiplicity} {name(r().to)}</Field>
+              <Field label={t.detail.field.from}>{ref(r().from)}</Field>
+              <Field label={t.detail.field.to}>{ref(r().to)}</Field>
+              <Field label={t.detail.field.multiplicity}>{t.detail.relatesTo(name(r().from), r().multiplicity, name(r().to))}</Field>
             </dl>
-            <h3>Mentioned in</h3>
+            <h3>{t.detail.mentionedIn}</h3>
             <ul class="refs">
-              <For each={props.data.paragraphs.filter((p) => p.references.includes(r().id))} fallback={<li class="muted">none</li>}>
+              <For each={props.data.paragraphs.filter((p) => p.references.includes(r().id))} fallback={<li class="muted">{t.detail.none}</li>}>
                 {(p) => <li>{ref(p.id, `${p.kind} ${p.name}`)}</li>}
               </For>
             </ul>
@@ -234,15 +236,15 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
           <article>
             <Header kind={p().kind} name={p().name} origin={p().origin} />
             <Show when={p().description}><p>{p().description}</p></Show>
-            <h3>Mentions <span class="muted" title="Names occurring in the text; not a semantic dependency analysis">(lexical)</span></h3>
+            <h3>{t.detail.mentions} <span class="muted" title={t.detail.lexicalTitle}>{t.detail.lexical}</span></h3>
             <ul class="refs">
-              <For each={p().references} fallback={<li class="muted">none</li>}>{(id) => <li>{ref(id)}</li>}</For>
+              <For each={p().references} fallback={<li class="muted">{t.detail.none}</li>}>{(id) => <li>{ref(id)}</li>}</For>
             </ul>
-            <h3>Commands</h3>
+            <h3>{t.detail.commands}</h3>
             <ul class="refs">
               <For
                 each={props.data.commands.filter((c) => c.target === p().id)}
-                fallback={<li class="muted">{p().kind === "fact" ? "facts constrain every command" : "no command runs or checks this"}</li>}
+                fallback={<li class="muted">{p().kind === "fact" ? t.detail.factCommands : t.detail.noCommand}</li>}
               >
                 {(c) => <li>{ref(c.id, c.source)} <AlloyOutcome outcome={c.outcome} scope={c.scope} /> <AlloyExpectation command={c} /></li>}
               </For>
@@ -255,22 +257,22 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("command")}>
         {(c) => (
           <article>
-            <Header kind={`${c().kind} command`} name={c().source} origin={c().origin}>
+            <Header kind={t.detail.kind.command(c().kind)} name={c().source} origin={c().origin}>
               <AlloyOutcome outcome={c().outcome} scope={c().scope} />
               <AlloyExpectation command={c()} />
             </Header>
             <dl>
-              <Field label="target">{c().target ? ref(c().target!) : <span class="muted">inline block</span>}</Field>
-              <Field label="scope">{c().scope.join(", ") || "default"}</Field>
-              <Field label="expect">
-                {c().expect === null ? <span class="muted">not declared</span> : c().expect === 1 ? "a solution exists (expect 1)" : "no solution (expect 0)"}
+              <Field label={t.detail.field.target}>{c().target ? ref(c().target!) : <span class="muted">{t.detail.inlineBlock}</span>}</Field>
+              <Field label={t.detail.field.scope}>{c().scope.join(", ") || t.detail.defaultScope}</Field>
+              <Field label={t.detail.field.expect}>
+                {c().expect === null ? <span class="muted">{t.detail.expectUndeclared}</span> : c().expect === 1 ? t.detail.expectSolution : t.detail.expectNone}
               </Field>
-              <Field label="evidence">bounded check by Alloy; holds only within the scope</Field>
+              <Field label={t.detail.field.evidence}>{t.detail.boundedEvidence}</Field>
             </dl>
             <Show when={c().instance}>
               {(inst) => (
                 <>
-                  <h3>{c().kind === "check" ? "Counterexample" : "Instance"} (first solution)</h3>
+                  <h3>{c().kind === "check" ? t.detail.counterexample : t.detail.instance}</h3>
                   <table class="instance">
                     <tbody>
                       <For each={Object.entries(inst()).flatMap(([atom, fields]) => Object.entries(fields).map(([f, tuples]) => ({ atom, f, tuples })))}>
@@ -301,13 +303,12 @@ type SampledCheck = Extract<InvariantCheckData, { evidence: "sampled-check" }>;
 
 export function InvariantCheck(props: { check: InvariantCheckData }) {
   const sampled = (): SampledCheck | undefined => (props.check.evidence === "sampled-check" ? props.check : undefined);
-  const title = (s: SampledCheck) =>
-    `Random simulation: ${s.maxSamples} samples of at most ${s.maxSteps} steps, seed ${s.seed}. Not a proof.`;
+  const title = (s: SampledCheck) => t.invariantCheck.title(s.maxSamples, s.maxSteps, s.seed);
   return (
-    <Show when={sampled()} fallback={<Badge tone="unknown">not checked</Badge>}>
+    <Show when={sampled()} fallback={<Badge tone="unknown">{t.invariantCheck.notChecked}</Badge>}>
       {(s) => (
-        <Show when={s().outcome === "no-violation-found"} fallback={<Badge tone="bad" title={title(s())}>violation found</Badge>}>
-          <Badge tone="ok" title={title(s())}>no violation in {s().maxSamples} samples</Badge>
+        <Show when={s().outcome === "no-violation-found"} fallback={<Badge tone="bad" title={title(s())}>{t.invariantCheck.violation}</Badge>}>
+          <Badge tone="ok" title={title(s())}>{t.invariantCheck.noViolation(s().maxSamples)}</Badge>
         </Show>
       )}
     </Show>
@@ -327,7 +328,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     </Ref>
   );
   const actionName = (id: string) => props.data.actions.find((a) => a.id === id)?.name ?? id;
-  const stateName = (id: string) => `S${id.replace("state:", "")}`;
+  const stateName = (id: string) => stateLabel(props.data, id);
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
     <Correspondences explorer={props.explorer} items={props.data.correspondences.filter((c) => c.localId === id)} targetIds={props.alloyIds} />
@@ -337,17 +338,17 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     return e?.kind === kind ? (e.item as ItemOf<QuintElement, K>) : undefined;
   };
   const observed = (n: number) => (
-    <Badge tone="info" title="Times observed in the simulation traces">observed {n}×</Badge>
+    <Badge tone="info" title={t.detail.observedTimesTitle}>{t.detail.observedTimes(n)}</Badge>
   );
 
   return (
-    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={props.data.title} selectedMissing={selected()} />}>
+    <Switch fallback={<Overview generation={props.data.generation} source={props.data.source} title={t.viewTitle.quint(props.data.title)} selectedMissing={selected()} />}>
       <Match when={as("variable")}>
         {(v) => (
           <article>
-            <Header kind="state variable" name={v().name} origin={v().origin} />
+            <Header kind={t.detail.kind.variable} name={v().name} origin={v().origin} />
             <Show when={v().description}><p>{v().description}</p></Show>
-            <dl><Field label="type"><code>{v().type}</code></Field></dl>
+            <dl><Field label={t.detail.field.type}><code>{v().type}</code></Field></dl>
             {corr(v().id)}
             {source(v().span)}
           </article>
@@ -355,29 +356,29 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
       </Match>
       <Match when={as("action")}>
         {(a) => {
-          const transitions = () => props.data.transitions.filter((t) => t.action === a().id);
+          const transitions = () => props.data.transitions.filter((x) => x.action === a().id);
           return (
             <article>
-              <Header kind={a().role === "action" ? "action" : `${a().role} action`} name={a().name} origin={a().origin} />
+              <Header kind={a().role === "action" ? t.detail.kind.action : t.detail.kind.roleAction(a().role)} name={a().name} origin={a().origin} />
               <Show when={a().description}><p>{a().description}</p></Show>
               <dl>
-                <Field label="parameters">
-                  {a().params.length ? a().params.map((p) => `${p.name}: ${p.type}`).join(", ") : <span class="muted">none</span>}
+                <Field label={t.detail.field.parameters}>
+                  {a().params.length ? a().params.map((p) => `${p.name}: ${p.type}`).join(", ") : <span class="muted">{t.detail.none}</span>}
                 </Field>
               </dl>
               <Show when={a().guards.length}>
-                <h3>Preconditions</h3>
+                <h3>{t.detail.preconditions}</h3>
                 <ul class="code-list"><For each={a().guards}>{(g) => <li><code>{g}</code></li>}</For></ul>
               </Show>
               <Show when={a().updates.length}>
-                <h3>Updates</h3>
+                <h3>{t.detail.updates}</h3>
                 <ul class="code-list"><For each={a().updates}>{(u) => <li><code>{u}</code></li>}</For></ul>
               </Show>
               <Show when={a().role === "action"}>
-                <h3>Observed transitions</h3>
+                <h3>{t.detail.observedTransitions}</h3>
                 <ul class="refs">
-                  <For each={transitions()} fallback={<li class="muted">not observed in the simulation (not shown to be impossible)</li>}>
-                    {(t) => <li>{ref(t.id, `${stateName(t.from)} → ${stateName(t.to)}  ${transitionLabel(props.data, t)}`)}</li>}
+                  <For each={transitions()} fallback={<li class="muted">{t.detail.actionNotObserved}</li>}>
+                    {(x) => <li>{ref(x.id, `${stateName(x.from)} → ${stateName(x.to)}  ${transitionLabel(props.data, x)}`)}</li>}
                   </For>
                 </ul>
               </Show>
@@ -390,7 +391,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
       <Match when={as("invariant")}>
         {(inv) => (
           <article>
-            <Header kind="invariant" name={inv().name} origin={inv().origin}>
+            <Header kind={t.detail.kind.invariant} name={inv().name} origin={inv().origin}>
               <InvariantCheck check={inv().check} />
             </Header>
             <Show when={inv().description}><p>{inv().description}</p></Show>
@@ -404,8 +405,8 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
           const activity = () => stateActivity(props.data, s().id);
           return (
             <article>
-              <Header kind="observed state" name={stateName(s().id)} origin={s().origin}>
-                <Show when={s().initial}><Badge tone="info">initial</Badge></Show>
+              <Header kind={t.detail.kind.state} name={stateName(s().id)} origin={s().origin}>
+                <Show when={s().initial}><Badge tone="info">{t.detail.initial}</Badge></Show>
                 {observed(s().observedCount)}
               </Header>
               <dl>
@@ -413,56 +414,58 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                   {([k, v]) => <Field label={k}><Ref explorer={props.explorer} view="quint" id={`var:${k}`} known={index().has(`var:${k}`)}><code>{v}</code></Ref></Field>}
                 </For>
               </dl>
-              <h3>Observed next states</h3>
+              <h3>{t.detail.nextStates}</h3>
               <ul class="refs">
-                <For each={activity().outgoing} fallback={<li class="muted">no observed outgoing step</li>}>
-                  {(t) => (
+                <For each={activity().outgoing} fallback={<li class="muted">{t.detail.noOutgoing}</li>}>
+                  {(x) => (
                     <li>
-                      {ref(t.id, transitionLabel(props.data, t))} → {ref(t.to, stateName(t.to))}
+                      {ref(x.id, transitionLabel(props.data, x))} → {ref(x.to, stateName(x.to))}
                     </li>
                   )}
                 </For>
               </ul>
-              <h3>Actions observed from here</h3>
+              <h3>{t.detail.actionsFromHere}</h3>
               <ul class="refs">
-                <For each={[...new Set(activity().outgoing.map((t) => t.action))]} fallback={<li class="muted">none</li>}>
-                  {(id) => <li>{ref(id, actionName(id))} <Badge tone="ok" title="At least one step of this action was observed from this state">executable (observed)</Badge></li>}
+                <For each={[...new Set(activity().outgoing.map((x) => x.action))]} fallback={<li class="muted">{t.detail.none}</li>}>
+                  {(id) => <li>{ref(id, actionName(id))} <Badge tone="ok" title={t.detail.executableTitle}>{t.detail.executable}</Badge></li>}
                 </For>
                 <For each={activity().notObserved}>
                   {(a) => (
                     <li>
                       {ref(a.id, a.name)}{" "}
-                      <Badge tone="unknown" title="No step of this action was observed from this state. The simulation samples behaviour, so this does not show the action is disabled here.">
-                        not observed — unknown
+                      <Badge tone="unknown" title={t.detail.notObservedTitle}>
+                        {t.detail.notObserved}
                       </Badge>
                     </li>
                   )}
                 </For>
               </ul>
-              <h3>Observed previous states</h3>
+              <h3>{t.detail.previousStates}</h3>
               <ul class="refs">
-                <For each={activity().incoming} fallback={<li class="muted">none (reached only as an initial state)</li>}>
-                  {(t) => <li>{ref(t.from, stateName(t.from))} → {ref(t.id, transitionLabel(props.data, t))}</li>}
+                <For each={activity().incoming} fallback={<li class="muted">{t.detail.onlyInitial}</li>}>
+                  {(x) => <li>{ref(x.from, stateName(x.from))} → {ref(x.id, transitionLabel(props.data, x))}</li>}
                 </For>
               </ul>
+              <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
             </article>
           );
         }}
       </Match>
       <Match when={as("transition")}>
-        {(t) => (
+        {(tr) => (
           <article>
-            <Header kind="observed transition" name={transitionLabel(props.data, t())} origin={t().origin}>
-              {observed(t().observedCount)}
+            <Header kind={t.detail.kind.transition} name={transitionLabel(props.data, tr())} origin={tr().origin}>
+              {observed(tr().observedCount)}
             </Header>
             <dl>
-              <Field label="from">{ref(t().from, stateName(t().from))}</Field>
-              <Field label="to">{ref(t().to, stateName(t().to))}</Field>
-              <Field label="action">{ref(t().action, actionName(t().action))}</Field>
-              <Field label="nondeterministic picks">
-                {Object.entries(t().args).map(([k, v]) => `${k} = ${v}`).join(", ") || <span class="muted">none</span>}
+              <Field label={t.detail.field.from}>{ref(tr().from, stateName(tr().from))}</Field>
+              <Field label={t.detail.field.to}>{ref(tr().to, stateName(tr().to))}</Field>
+              <Field label={t.detail.field.action}>{ref(tr().action, actionName(tr().action))}</Field>
+              <Field label={t.detail.field.picks}>
+                {Object.entries(tr().args).map(([k, v]) => `${k} = ${v}`).join(", ") || <span class="muted">{t.detail.none}</span>}
               </Field>
             </dl>
+            <Show when={props.data.actions.find((a) => a.id === tr().action)}>{(a) => <>{source(a().span)}</>}</Show>
           </article>
         )}
       </Match>
@@ -481,21 +484,21 @@ function Overview(props: {
   return (
     <article>
       <Show when={props.selectedMissing}>
-        <p class="error-inline">⚠ The selected element <code>{props.selectedMissing}</code> is not in this view's data.</p>
+        {(id) => <p class="error-inline">{t.overview.selectedMissing(id())}</p>}
       </Show>
       <header class="detail-header">
-        <span class="kind">overview</span>
+        <span class="kind">{t.detail.kind.overview}</span>
         <h2>{props.title}</h2>
       </header>
-      <p class="muted">Select a node, an edge, or an item in the list.</p>
-      <h3>Source</h3>
+      <p class="muted">{t.overview.hint}</p>
+      <h3>{t.overview.source}</h3>
       <p>
-        <code>{props.source.path}</code> (module <code>{props.source.moduleName}</code>)
+        <code>{props.source.path}</code> ({t.overview.module(props.source.moduleName)})
         <br />
-        <span class="muted" title="SHA-256 of the model source this data was generated from">sha256 </span>
+        <span class="muted" title={t.overview.shaTitle}>sha256 </span>
         <code class="hash">{props.source.sha256}</code>
       </p>
-      <h3>Generated by</h3>
+      <h3>{t.overview.generatedBy}</h3>
       <ul>
         <For each={props.generation.tools}>
           {(t) => (
@@ -508,16 +511,23 @@ function Overview(props: {
           <code>{props.generation.generator}</code>
         </li>
       </ul>
-      <h3>Checks passed during generation</h3>
-      <ul><For each={props.generation.checks}>{(c) => <li>{c}</li>}</For></ul>
-      <h3>Notes</h3>
-      <ul><For each={props.generation.notes}>{(n) => <li>{n}</li>}</For></ul>
-      <h3>Legend</h3>
+      <h3>{t.overview.checks}</h3>
+      <ul><For each={props.generation.checks}>{(c) => <li>{statementText(c)}</li>}</For></ul>
+      <h3>{t.overview.notes}</h3>
+      <ul><For each={props.generation.notes}>{(n) => <li>{statementText(n)}</li>}</For></ul>
+      <h3>{t.overview.legend}</h3>
       <ul class="legend">
-        <li><Origin origin="tool-output" /> {ORIGIN_TEXT["tool-output"][1]}</li>
-        <li><Origin origin="builtin-extractor" /> {ORIGIN_TEXT["builtin-extractor"][1]}</li>
-        <li><Origin origin="manual-annotation" /> {ORIGIN_TEXT["manual-annotation"][1]}</li>
+        <For each={["tool-output", "builtin-extractor", "manual-annotation"] as const}>
+          {(o) => <li><Origin origin={o} /> {t.origin[o].title}</li>}
+        </For>
       </ul>
+      <h3>{t.overview.wholeSource}</h3>
+      <SourceExcerpt
+        content={props.source.content}
+        span={{ startLine: 1, endLine: props.source.content.split("\n").length }}
+        path={props.source.path}
+        toggle={false}
+      />
     </article>
   );
 }

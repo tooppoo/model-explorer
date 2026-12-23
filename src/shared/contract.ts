@@ -46,6 +46,14 @@ const source = {
   },
 } as const;
 
+/** A generator statement: stable id for clients to translate, and English text. */
+const statement = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "text"],
+  properties: { id: { type: "string", pattern: "^[a-z0-9.-]+$" }, text: { type: "string", minLength: 1 } },
+} as const;
+
 const generation = {
   type: "object",
   additionalProperties: false,
@@ -61,8 +69,8 @@ const generation = {
         properties: { name: id, version: id, invocation: id },
       },
     },
-    checks: { type: "array", items: text, description: "Consistency checks the generator performed and passed." },
-    notes: { type: "array", items: text },
+    checks: { type: "array", items: statement, description: "Consistency checks the generator performed and passed." },
+    notes: { type: "array", items: statement, description: "What the data does and does not mean." },
   },
 } as const;
 
@@ -342,9 +350,10 @@ export const quintViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "initial", "values", "observedCount", "origin"],
+        required: ["id", "label", "initial", "values", "observedCount", "origin"],
         properties: {
           id,
+          label: { ...id, description: "Name derived from the values; unique within the view." },
           initial: { type: "boolean" },
           values: { type: "object", additionalProperties: { type: "string" } },
           observedCount: { type: "integer", minimum: 1 },

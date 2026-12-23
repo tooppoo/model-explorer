@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { t } from "../i18n";
 import { layoutGraph, type GraphEdge, type GraphNode, type Point } from "./layout";
 
 interface Props {
@@ -26,6 +27,8 @@ const labelPosition = (e: { points: Point[]; labelAt: Point }) => {
   return e.points.length && !(e.labelAt.x || e.labelAt.y) ? { x: mid.x, y: mid.y } : { x: e.labelAt.x, y: e.labelAt.y };
 };
 
+const MIN_FIT = 0.75;
+
 const path = (points: Point[]) => points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
 
 export function GraphCanvas(props: Props) {
@@ -39,8 +42,9 @@ export function GraphCanvas(props: Props) {
     const { width, height } = layout;
     const box = svg.getBoundingClientRect();
     if (!width || !height || !box.width) return;
-    const k = Math.min(box.width / width, box.height / height, 1.5);
-    setView({ k, x: (box.width - width * k) / 2, y: (box.height - height * k) / 2 });
+    // Never shrink below MIN_FIT so text stays readable; an oversized graph starts at its top-left and pans.
+    const k = Math.max(MIN_FIT, Math.min(box.width / width, box.height / height, 1.5));
+    setView({ k, x: Math.max(0, (box.width - width * k) / 2), y: Math.max(0, (box.height - height * k) / 2) });
   };
   // Refit whenever the layout changes; apply runs after the DOM is updated.
   createEffect(
@@ -93,10 +97,10 @@ export function GraphCanvas(props: Props) {
 
   return (
     <div class="graph">
-      <div class="graph-toolbar" role="toolbar" aria-label="Graph controls">
-        <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</button>
-        <button type="button" onClick={() => fit(placed())}>Fit</button>
+      <div class="graph-toolbar" role="toolbar" aria-label={t.graph.controls}>
+        <button type="button" onClick={() => zoomBy(1.25)} aria-label={t.graph.zoomIn}>+</button>
+        <button type="button" onClick={() => zoomBy(0.8)} aria-label={t.graph.zoomOut}>−</button>
+        <button type="button" onClick={() => fit(placed())}>{t.graph.fit}</button>
       </div>
       <svg
         ref={(el) => (svg = el)}
@@ -138,7 +142,7 @@ export function GraphCanvas(props: Props) {
                 onClick={select(n.id)}
               >
                 <rect width={n.width} height={n.height} rx="6" />
-                <text x="12" y="20" class="node-title">
+                <text x="14" y="23" class="node-title">
                   {n.title}
                   <Show when={n.tag}>
                     <tspan class="node-tag"> «{n.tag}»</tspan>
@@ -146,7 +150,7 @@ export function GraphCanvas(props: Props) {
                 </text>
                 <For each={n.lines}>
                   {(line, i) => (
-                    <text x="12" y={20 + 16 * (i() + 1)} class="node-line">
+                    <text x="14" y={23 + 19 * (i() + 1)} class="node-line">
                       {line}
                     </text>
                   )}

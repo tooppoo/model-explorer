@@ -2,7 +2,7 @@
   "contractVersion": "0.1.0",
   "modelId": "library-lending",
   "kind": "quint",
-  "title": "Library lending — state transitions",
+  "title": "Library lending",
   "source": {
     "path": "models/library-lending/library_lending.qnt",
     "moduleName": "library_lending",
@@ -19,14 +19,36 @@
       }
     ],
     "checks": [
-      "quint typecheck accepted the model.",
-      "Every configured invariant and the init/step actions are declared."
+      {
+        "id": "quint.typecheck",
+        "text": "quint typecheck accepted the model."
+      },
+      {
+        "id": "quint.config-declared",
+        "text": "Every configured invariant and the init/step actions are declared."
+      }
     ],
     "notes": [
-      "States and transitions are those observed in the simulation traces; other reachable states may exist.",
-      "An action without an observed transition from a state was not observed there; that does not show it is disabled.",
-      "Invariant results are sampled checks (random simulation), not proofs.",
-      "Descriptions are the comment lines directly above each declaration (builtin scanner)."
+      {
+        "id": "quint.observed-only",
+        "text": "States and transitions are those observed in the simulation traces; other reachable states may exist."
+      },
+      {
+        "id": "quint.unobserved-not-disabled",
+        "text": "An action without an observed transition from a state was not observed there; that does not show it is disabled."
+      },
+      {
+        "id": "quint.sampled-not-proof",
+        "text": "Invariant results are sampled checks (random simulation), not proofs."
+      },
+      {
+        "id": "quint.state-labels",
+        "text": "State labels list map-typed variables grouped by declared key type: each key once, the first variable's value, then the others in parentheses when present."
+      },
+      {
+        "id": "descriptions-from-comments",
+        "text": "Descriptions are the comment lines directly above each declaration."
+      }
     ]
   },
   "correspondences": [
@@ -248,6 +270,7 @@
   "states": [
     {
       "id": "state:0",
+      "label": "c1: Available · c2: Available",
       "initial": true,
       "values": {
         "status": "Map(\"c1\" -> Available, \"c2\" -> Available)",
@@ -258,6 +281,7 @@
     },
     {
       "id": "state:1",
+      "label": "c1: Available · c2: Loaned(m1)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
@@ -268,6 +292,7 @@
     },
     {
       "id": "state:2",
+      "label": "c1: Loaned(m2) · c2: Loaned(m1)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
@@ -278,6 +303,7 @@
     },
     {
       "id": "state:3",
+      "label": "c1: Loaned(m2) · c2: Available",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
@@ -288,6 +314,7 @@
     },
     {
       "id": "state:4",
+      "label": "c1: Available · c2: Loaned(m2)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
@@ -298,6 +325,7 @@
     },
     {
       "id": "state:5",
+      "label": "c1: Loaned(m1) · c2: Available",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
@@ -308,6 +336,7 @@
     },
     {
       "id": "state:6",
+      "label": "c1: Loaned(m1) · c2: Loaned(m2)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
@@ -318,6 +347,7 @@
     },
     {
       "id": "state:7",
+      "label": "c1: Loaned(m1) · c2: Loaned(m1)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
@@ -328,6 +358,7 @@
     },
     {
       "id": "state:8",
+      "label": "c1: Loaned(m2) · c2: Loaned(m2)",
       "initial": false,
       "values": {
         "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",

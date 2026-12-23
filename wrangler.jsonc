@@ -1,0 +1,10 @@
+// Cloudflare Workers serves the static build in dist/.
+// `previews` lets branch builds run `wrangler preview`; the other settings match what
+// `wrangler deploy` auto-detected before this file existed.
+{
+  "name": "model-explorer",
+  "compatibility_date": "2026-12-17",
+  "observability": { "enabled": true },
+  "assets": { "directory": "dist" },
+  "previews": {}
+}

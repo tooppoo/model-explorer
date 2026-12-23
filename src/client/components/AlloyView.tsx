@@ -5,6 +5,7 @@ import type { GraphEdge, GraphNode } from "../graph/layout";
 import { alloyHighlight, type Explorer } from "../state/explorer";
 import { AlloyDetail, AlloyExpectation, AlloyOutcome } from "./DetailPane";
 import { ListSection } from "./ListSection";
+import { t } from "../i18n";
 
 export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<string> | null; explorer: Explorer }) {
   const selected = () => props.explorer.selected("alloy");
@@ -14,14 +15,14 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
     props.data.signatures.map((s) => ({
       id: s.id,
       title: s.name,
-      tag: s.abstract ? "abstract" : s.multiplicity !== "set" ? s.multiplicity : undefined,
+      tag: s.abstract ? t.graph.tagAbstract : s.multiplicity !== "set" ? s.multiplicity : undefined,
       lines: props.data.relations.filter((r) => r.from === s.id).map((r) => `${r.name}: ${r.multiplicity} ${r.to.replace("sig:", "")}`),
     })),
   );
   const edges = createMemo<GraphEdge[]>(() => [
     ...props.data.relations.map((r) => ({ id: r.id, source: r.from, target: r.to, label: `${r.name} (${r.multiplicity})` })),
     ...props.data.signatures.flatMap((s) =>
-      s.parent ? [{ id: `extends:${s.id}`, source: s.id, target: s.parent, label: "extends", dashed: true }] : [],
+      s.parent ? [{ id: `extends:${s.id}`, source: s.id, target: s.parent, label: t.graph.extends, dashed: true }] : [],
     ),
   ]);
   const highlighted = createMemo(() => alloyHighlight(props.data, selected()));
@@ -29,18 +30,18 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
 
   return (
     <div class="view">
-      <nav class="sidebar" aria-label="Alloy elements">
-        <ListSection title="Signatures" items={props.data.signatures} selected={selected()} onSelect={select} label={(s) => s.name} />
+      <nav class="sidebar" aria-label={t.lists.alloyNav}>
+        <ListSection title={t.lists.signatures} items={props.data.signatures} selected={selected()} onSelect={select} label={(s) => s.name} />
         <ListSection
-          title="Relations"
+          title={t.lists.relations}
           items={props.data.relations}
           selected={selected()}
           onSelect={select}
           label={(r) => `${r.from.replace("sig:", "")}.${r.name}`}
         />
-        <ListSection title="Facts / predicates / assertions" items={props.data.paragraphs} selected={selected()} onSelect={select} label={(p) => `${p.kind} ${p.name}`} />
+        <ListSection title={t.lists.paragraphs} items={props.data.paragraphs} selected={selected()} onSelect={select} label={(p) => `${p.kind} ${p.name}`} />
         <ListSection
-          title="Commands"
+          title={t.lists.commands}
           items={props.data.commands}
           selected={selected()}
           onSelect={select}
@@ -55,7 +56,7 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
       </nav>
       <main class="canvas">
         <GraphCanvas
-          label="Alloy structure graph: signatures and relations"
+          label={t.graph.alloyLabel}
           nodes={nodes()}
           edges={edges()}
           selectedId={selected()}
@@ -63,10 +64,10 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
           onSelect={nodeSelect}
         />
         <p class="caption">
-          Boxes are signatures, arrows are relations (field multiplicity in parentheses), dashed arrows are <code>extends</code>.
+          {t.graph.alloyCaption}
         </p>
       </main>
-      <aside class="detail" aria-label="Details">
+      <aside class="detail" aria-label={t.detail.pane}>
         <AlloyDetail data={props.data} quintIds={props.quintIds} explorer={props.explorer} />
       </aside>
     </div>

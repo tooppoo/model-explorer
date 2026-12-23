@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { alloyHighlight, compactValue, createExplorer, expectationMet, quintHighlight, stateActivity } from "../src/client/state/explorer";
+import { alloyHighlight, createExplorer, expectationMet, quintHighlight, stateActivity, stateLabel, variablesSpan } from "../src/client/state/explorer";
 import { parseAlloyView, parseQuintView } from "../src/shared/validate";
 
 const quint = parseQuintView(JSON.parse(readFileSync("public/data/library-lending.quint.json", "utf-8")));
@@ -43,10 +43,19 @@ describe("highlighting", () => {
   });
 });
 
-describe("compactValue", () => {
-  it("shortens Quint map syntax for graph nodes", () => {
-    expect(compactValue('Map("c1" -> Loaned, "c2" -> Available)')).toBe("{c1→Loaned, c2→Available}");
-    expect(compactValue("Map()")).toBe("{}");
+describe("state naming and sources", () => {
+  it("names states by their generated label and falls back to the id", () => {
+    const initial = quint.states.find((s) => s.initial)!;
+    expect(stateLabel(quint, initial.id)).toBe("c1: Available · c2: Available");
+    expect(stateLabel(quint, "state:999")).toBe("state:999");
+  });
+
+  it("covers every variable declaration with one source range", () => {
+    const span = variablesSpan(quint)!;
+    for (const v of quint.variables) {
+      expect(span.startLine).toBeLessThanOrEqual(v.span.startLine);
+      expect(span.endLine).toBeGreaterThanOrEqual(v.span.endLine);
+    }
   });
 });
 

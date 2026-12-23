@@ -18,6 +18,7 @@ test("browsing both views emits no Solid diagnostics or errors", async ({ page }
   await detail.getByRole("button", { name: "Show whole file" }).click();
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
   await page.locator("g.node").first().click();
+  await detail.getByRole("button", { name: /^borrow / }).first().click();
   await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: "borrow", exact: true }).click();
   await detail.getByRole("button", { name: "alloy: pred:available" }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();

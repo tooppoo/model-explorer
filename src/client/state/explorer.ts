@@ -83,14 +83,18 @@ export function expectationMet(c: { outcome: string; expect: 0 | 1 | null }): bo
   return found === (c.expect === 1);
 }
 
-/** Shorter rendering of a Quint value for graph nodes; the detail pane shows the exact value. */
-export function compactValue(value: string): string {
-  return value
-    .replace(/\b(Map|Set)\(\)/g, "{}")
-    .replace(/\b(Map|Set)\(/g, "{")
-    .replace(/\)/g, "}")
-    .replace(/ -> /g, "→")
-    .replace(/"/g, "");
+/** The generated label of a state, or its id when the state is unknown. */
+export function stateLabel(d: QuintViewData, id: string): string {
+  return d.states.find((s) => s.id === id)?.label ?? id;
+}
+
+/** One line range covering every state variable declaration (states are defined by them). */
+export function variablesSpan(d: QuintViewData): { startLine: number; endLine: number } | undefined {
+  if (!d.variables.length) return undefined;
+  return {
+    startLine: Math.min(...d.variables.map((v) => v.span.startLine)),
+    endLine: Math.max(...d.variables.map((v) => v.span.endLine)),
+  };
 }
 
 /** Elements to emphasise in the structure graph for a selection. */
