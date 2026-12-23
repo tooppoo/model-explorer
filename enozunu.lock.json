@@ -39,7 +39,7 @@
         "type": "branch",
         "value": "main"
       },
-      "resolved_revision": "1ba56e8a10b2d25089a67bd5f4a791671b1e4186"
+      "resolved_revision": "47f837bcdb52b6f77d8f7b688f7a02e7ded0a0ee"
     },
     {
       "url": "https://github.com/tooppoo/reportage",
@@ -47,7 +47,7 @@
         "type": "branch",
         "value": "main"
       },
-      "resolved_revision": "d0965e835ec5af5b7668ba98a2ba28c5d1e81fbc"
+      "resolved_revision": "ce32953409b65991db2640c5fba0b4d834ef5eaa"
     }
   ]
 }
