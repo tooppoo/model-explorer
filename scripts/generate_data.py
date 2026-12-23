@@ -105,7 +105,7 @@ def run_tool(argv: list[str], tool: str, cwd: Path | None = None) -> subprocess.
 
 def install_hint(tool: str) -> str:
     if tool == "alloy":
-        return "Run `mise install`, or put `alloy` on PATH or set ALLOY_BIN (see README)."
+        return "Run `mise install`, or put `alloy` on PATH or set ALLOY_BIN."
     return "Run `npm ci` so that node_modules/.bin/quint exists."
 
 

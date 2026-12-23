@@ -7,19 +7,10 @@ A web application for browsing formal models graphically and interactively. Mode
 
 The sample model is a library lending system in `models/library-lending/`.
 
-## Requirements
-
-| Tool | Used for | Notes |
-| --- | --- | --- |
-| Node.js | app, tests, Quint CLI | `mise install` installs Node.js, Python and Alloy as pinned in `mise.toml`. Quint is a pinned dev dependency. |
-| Python | data generator | Standard library only. Tests need `scripts/requirements-dev.txt`. |
-| Alloy CLI | data generator | The release archive bundles a JRE. To use another installation, set `ALLOY_BIN`. |
-
-You only need Python and Alloy to regenerate the data. Browsing and building use the committed JSON.
-
 ## Commands
 
 ```sh
+mise install                # tools pinned in mise.toml
 npm ci                      # install
 npm run dev                 # Vite dev server with the committed data (http://localhost:5173)
 npm run build               # static client into dist/ (includes data/); VITE_LOCALE=ja npm run build for Japanese
