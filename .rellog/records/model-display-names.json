@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "model-display-names",
-  "revision": 1,
+  "revision": 2,
   "intent": "Let a model show human-readable names, such as Japanese, even where the modelling language only accepts ASCII identifiers",
-  "outcome": "An @label line in the comment above a declaration sets the name the explorer shows for Alloy signatures, fields, paragraphs and commands, and for Quint variables, actions, action parameters, invariants and sum-type variants; the identifier stays visible in the detail pane, and a malformed or unknown @label stops generation at its line. The library-lending sample is written in Japanese, and graph nodes size wide characters correctly"
+  "outcome": "An @label line in the comment above a declaration sets the name the explorer shows for Alloy signatures, fields, paragraphs and commands, and for Quint variables, actions, action parameters, invariants and sum-type variants; the identifier stays visible in the detail pane, and a malformed or unknown @label stops generation at its line. The library-lending sample is written in Japanese, and graph nodes size wide characters correctly",
+  "sources": [
+    "pr:14"
+  ]
 }
