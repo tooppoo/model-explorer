@@ -3,10 +3,13 @@ reportage {
     version 1
   }
 
-  commands {
-    command "copy-project" {
-      exec "tests/cli/copy-project.sh"
-    }
+  // Each case runs the generator with its workspace as the project root and the
+  // committed output in expected/ for comparison. Quint comes from the shared node_modules.
+  workspace {
+    copy "scripts/generate_data.py"
+    copy "models"
+    copy "public/data" to="expected"
+    symlink "node_modules"
   }
 
   tests {

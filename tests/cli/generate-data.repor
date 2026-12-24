@@ -8,13 +8,6 @@ document file {
     ```
 }
 
-before_each {
-  $ copy-project
-  assert {
-    exit 0
-  }
-}
-
 case "help describes the options without running any tool" {
   $ ALLOY_BIN=/nonexistent python3 scripts/generate_data.py --help
   assert {
@@ -100,6 +93,7 @@ case "regenerating unchanged models changes nothing" {
   $ python3 scripts/generate_data.py
   assert {
     exit 0
+    ignore stdout reason "setup run; the case that generates into an empty project checks what it writes"
   }
   $ python3 scripts/generate_data.py
   assert {
@@ -122,6 +116,7 @@ case "a dry run reports a changed model without writing" {
   $ python3 scripts/generate_data.py
   assert {
     exit 0
+    ignore stdout reason "setup run; the case that generates into an empty project checks what it writes"
   }
   $ printf '\n// edited\n' >> models/library-lending/library_lending.als
   $ python3 scripts/generate_data.py --dry-run --format json
