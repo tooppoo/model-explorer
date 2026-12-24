@@ -20,19 +20,22 @@ code, pre, .node-line, .edge-label { font-family: ui-monospace, SFMono-Regular, 
 button { font: inherit; cursor: pointer; }
 
 .app { display: flex; flex-direction: column; height: 100vh; }
-.topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.topbar { display: flex; align-items: flex-start; gap: 16px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { display: flex; flex-direction: column; gap: 6px; }
 .topbar h1 { font-size: 18px; margin: 0; }
-.tabs { display: flex; gap: 4px; margin-left: auto; }
-.tabs button, .back { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; }
+.tabs { display: flex; gap: 4px; }
+.history-nav { display: flex; gap: 4px; margin-left: auto; }
+.tabs button, .history-nav button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; }
 .tabs button.active { background: var(--accent); border-color: var(--accent); color: white; }
-.back:disabled { opacity: 0.4; cursor: default; }
+.history-nav button:disabled { opacity: 0.4; cursor: default; }
 .model-bar { display: flex; align-items: baseline; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .model-description { color: var(--muted); }
 
-.view { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr 440px; }
+.view { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr) 6px var(--detail-width, 440px); }
 .sidebar, .detail { overflow: auto; background: var(--panel); padding: 8px 12px; }
 .sidebar { border-right: 1px solid var(--line); }
-.detail { border-left: 1px solid var(--line); }
+.splitter { cursor: col-resize; background: var(--line); border-left: 2px solid var(--panel); border-right: 3px solid var(--panel); touch-action: none; }
+.splitter:hover, .splitter:focus-visible, .splitter.dragging { background: var(--accent); outline: none; }
 .canvas { position: relative; min-width: 0; display: flex; flex-direction: column; }
 .caption { margin: 0; padding: 6px 12px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
 

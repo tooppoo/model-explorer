@@ -6,6 +6,8 @@ export const ja: Messages = {
   tabs: { alloy: "構造（Alloy）", quint: "状態遷移（Quint）" },
   viewTitle: { alloy: (model) => `${model} — 構造`, quint: (model) => `${model} — 状態遷移` },
   back: "← 戻る",
+  forward: "進む →",
+  historyNav: "履歴",
   modelSelect: "モデル",
 
   load: {
@@ -59,6 +61,7 @@ export const ja: Messages = {
 
   detail: {
     pane: "詳細",
+    resize: "詳細ペインの幅を変更",
     none: "なし",
     missing: (id) => `⚠ データにありません: ${id}`,
     missingTitle: "参照先の要素がデータにありません",

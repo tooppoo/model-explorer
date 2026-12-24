@@ -7,6 +7,8 @@ export const en = {
   tabs: { alloy: "Structure (Alloy)", quint: "State transitions (Quint)" },
   viewTitle: { alloy: (model: string) => `${model} — structure`, quint: (model: string) => `${model} — state transitions` },
   back: "← Back",
+  forward: "Forward →",
+  historyNav: "History",
   modelSelect: "Model",
 
   load: {
@@ -60,6 +62,7 @@ export const en = {
 
   detail: {
     pane: "Details",
+    resize: "Resize the detail pane",
     none: "none",
     missing: (id: string) => `⚠ missing: ${id}`,
     missingTitle: "Referenced element is not in the data",

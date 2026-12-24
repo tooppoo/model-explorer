@@ -5,6 +5,7 @@ import type { GraphEdge, GraphNode } from "../graph/layout";
 import { quintHighlight, transitionLabel, type Explorer } from "../state/explorer";
 import { InvariantCheck, QuintDetail } from "./DetailPane";
 import { ListSection } from "./ListSection";
+import { Splitter } from "./Splitter";
 import { t } from "../i18n";
 
 export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<string> | null; explorer: Explorer }) {
@@ -59,12 +60,15 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
             highlighted={highlighted()}
             onSelect={select}
             rankdir="TB"
+            rankGap={240}
+            curved
             edgeLabels="selection"
             roots={props.data.states.filter((s) => s.initial).map((s) => s.id)}
           />
         </Show>
         <p class="caption">{t.graph.quintCaption(sim().traceCount, sim().stepCount, sim().maxSteps, sim().seed)}</p>
       </main>
+      <Splitter />
       <aside class="detail" aria-label={t.detail.pane}>
         <QuintDetail data={props.data} alloyIds={props.alloyIds} explorer={props.explorer} />
       </aside>

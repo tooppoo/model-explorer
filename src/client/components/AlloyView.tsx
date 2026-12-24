@@ -5,6 +5,7 @@ import type { GraphEdge, GraphNode } from "../graph/layout";
 import { alloyHighlight, type Explorer } from "../state/explorer";
 import { AlloyDetail, AlloyExpectation, AlloyOutcome } from "./DetailPane";
 import { ListSection } from "./ListSection";
+import { Splitter } from "./Splitter";
 import { t } from "../i18n";
 
 export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<string> | null; explorer: Explorer }) {
@@ -67,6 +68,7 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
           {t.graph.alloyCaption}
         </p>
       </main>
+      <Splitter />
       <aside class="detail" aria-label={t.detail.pane}>
         <AlloyDetail data={props.data} quintIds={props.quintIds} explorer={props.explorer} />
       </aside>

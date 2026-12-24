@@ -99,3 +99,79 @@ test("load failures are shown instead of a blank page", async ({ page }) => {
   await page.getByRole("tab", { name: "Structure (Alloy)" }).click();
   await expect(page.locator("g.node")).toHaveCount(4);
 });
+
+test("browser back and forward move through selections, and the URL restores them", async ({ page }) => {
+  await node(page, "sig:Copy").click();
+  await node(page, "sig:Loan").click();
+  await expect(page).toHaveURL(/#view=alloy&sel=sig%3ALoan$/);
+
+  await page.goBack();
+  await expect(detail(page).getByRole("heading", { name: "Copy" })).toBeVisible();
+  await page.goForward();
+  await expect(detail(page).getByRole("heading", { name: "Loan" })).toBeVisible();
+
+  await page.getByRole("button", { name: "← Back" }).click();
+  await expect(detail(page).getByRole("heading", { name: "Copy" })).toBeVisible();
+  await page.getByRole("button", { name: "Forward →" }).click();
+  await expect(detail(page).getByRole("heading", { name: "Loan" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Forward →" })).toBeDisabled();
+
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  await node(page, initial.id).click();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "State transitions (Quint)" })).toHaveAttribute("aria-selected", "true");
+  await expect(node(page, initial.id)).toHaveClass(/selected/);
+  await page.goBack();
+  await expect(page.locator("g.node.selected")).toHaveCount(0);
+  await page.goBack();
+  await expect(detail(page).getByRole("heading", { name: "Loan" })).toBeVisible();
+});
+
+test("a shared URL opens its selection, and an unknown id falls back to the overview", async ({ page }) => {
+  // Opened as a new document, not as a hash change inside the page that is already open.
+  await page.goto("about:blank");
+  await page.goto(`/#view=quint&sel=${encodeURIComponent(allLoaned.id)}`);
+  await expect(node(page, allLoaned.id)).toHaveClass(/selected/);
+  await expect(page.getByRole("button", { name: "← Back" })).toBeDisabled();
+
+  await page.goto("/#view=alloy&sel=sig%3ANoSuchThing");
+  await expect(page.locator("g.node.selected")).toHaveCount(0);
+  await expect(detail(page)).toContainText("Whole source");
+});
+
+test("the detail pane is resized by dragging or the keyboard, and keeps its width across views", async ({ page }) => {
+  const splitter = page.getByRole("separator", { name: "Resize the detail pane" });
+  const width = async () => (await detail(page).boundingBox())!.width;
+  expect(await width()).toBe(440);
+
+  const box = (await splitter.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 160, box.y + 200, { steps: 5 });
+  await page.mouse.up();
+  expect(await width()).toBeGreaterThan(590);
+  await expect(splitter).toHaveAttribute("aria-valuenow", String(Math.round(await width())));
+
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  expect(await width()).toBeGreaterThan(590);
+
+  await splitter.dblclick();
+  expect(await width()).toBe(440);
+  await splitter.focus();
+  await page.keyboard.press("ArrowLeft");
+  expect(await width()).toBe(464);
+  const moved = (await splitter.boundingBox())!;
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(page.viewportSize()!.width - 2, box.y + 200, { steps: 3 });
+  await page.mouse.up();
+  expect(await width()).toBe(320);
+});
+
+test("the view tabs sit right under the app title", async ({ page }) => {
+  const title = (await page.getByRole("heading", { name: "Model Explorer" }).boundingBox())!;
+  const tabs = (await page.getByRole("tablist").boundingBox())!;
+  expect(tabs.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(tabs.y - (title.y + title.height)).toBeLessThan(16);
+  expect(Math.abs(tabs.x - title.x)).toBeLessThan(4);
+});

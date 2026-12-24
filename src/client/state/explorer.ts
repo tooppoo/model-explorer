@@ -1,4 +1,4 @@
-import { createSignal, createStore } from "solid-js";
+import { createSignal, createStore, onCleanup } from "solid-js";
 import type {
   AlloyCommand,
   AlloyParagraph,
@@ -131,22 +131,96 @@ export interface Location {
   id: string | null;
 }
 
-/** Active view, per-view selection, and a back stack of visited locations. */
-export function createExplorer(initialView: ViewKind = "alloy") {
-  const [view, setView] = createSignal<ViewKind>(initialView);
-  const [selection, setSelection] = createStore<Record<ViewKind, string | null>>({ alloy: null, quint: null });
-  const [history, setHistory] = createSignal<Location[]>([]);
+const VIEW_KINDS: readonly ViewKind[] = ["alloy", "quint"];
 
-  const current = (): Location => ({ view: view(), id: selection[view()] });
-  const go = (to: Location) => {
-    const from = current();
-    if (from.view === to.view && from.id === to.id) return;
-    setHistory((h) => [...h, from]);
-    setView(to.view);
+/** The URL hash of a location, e.g. `#view=quint&sel=state%3A2`. */
+export function locationHash(l: Location): string {
+  const q = new URLSearchParams({ view: l.view });
+  if (l.id !== null) q.set("sel", l.id);
+  return `#${q}`;
+}
+
+/** The location a URL hash names. An unknown view falls back to the first; ids are checked by the views. */
+export function parseLocationHash(hash: string): Location {
+  const q = new URLSearchParams(hash.replace(/^#/, ""));
+  const view = VIEW_KINDS.find((v) => v === q.get("view")) ?? VIEW_KINDS[0]!;
+  return { view, id: q.get("sel") || null };
+}
+
+/**
+ * Session history as the explorer uses it. Each entry carries its position, so the explorer
+ * knows whether back and forward stay inside the app. A position of null marks an entry the
+ * app did not create, such as a hash typed into the address bar.
+ */
+export interface HistoryPort {
+  current(): { location: Location; position: number | null };
+  push(l: Location, position: number): void;
+  replace(l: Location, position: number): void;
+  back(): void;
+  forward(): void;
+  /** Called after the user or the app moves to another entry. Returns a function that stops listening. */
+  listen(onMove: (l: Location, position: number | null) => void): () => void;
+}
+
+const positionOf = (state: unknown): number | null =>
+  typeof state === "object" && state !== null && "position" in state && typeof state.position === "number" ? state.position : null;
+
+/** The browser's session history, with the location in the URL hash. */
+export function browserHistory(win: Window = window): HistoryPort {
+  return {
+    current: () => ({ location: parseLocationHash(win.location.hash), position: positionOf(win.history.state) }),
+    push: (l, position) => win.history.pushState({ position }, "", locationHash(l)),
+    replace: (l, position) => win.history.replaceState({ position }, "", locationHash(l)),
+    back: () => win.history.back(),
+    forward: () => win.history.forward(),
+    listen: (onMove) => {
+      const handler = (e: PopStateEvent) => onMove(parseLocationHash(win.location.hash), positionOf(e.state));
+      win.addEventListener("popstate", handler);
+      return () => win.removeEventListener("popstate", handler);
+    },
+  };
+}
+
+/** Active view and per-view selection, kept in step with session history. */
+export function createExplorer(history: HistoryPort = browserHistory()) {
+  const start = history.current();
+  if (start.position === null) history.replace(start.location, 0);
+  const [view, setView] = createSignal<ViewKind>(start.location.view);
+  const [selection, setSelection] = createStore<Record<ViewKind, string | null>>({
+    alloy: null,
+    quint: null,
+    [start.location.view]: start.location.id,
+  });
+  // position: this entry's place among the app's entries; last: the furthest entry forward is known to reach.
+  const startPosition = start.position ?? 0;
+  const [place, setPlace] = createSignal({ position: startPosition, last: startPosition });
+
+  const show = (l: Location) => {
+    setView(l.view);
     setSelection((s) => {
-      s[to.view] = to.id;
+      s[l.view] = l.id;
     });
   };
+  const go = (to: Location) => {
+    if (view() === to.view && selection[to.view] === to.id) return;
+    const position = place().position + 1;
+    history.push(to, position);
+    setPlace({ position, last: position });
+    show(to);
+  };
+
+  const stop = history.listen((l, position) => {
+    if (position === null) {
+      // An entry the app did not create (a typed hash) becomes the newest app entry.
+      const next = place().position + 1;
+      history.replace(l, next);
+      setPlace({ position: next, last: next });
+    } else {
+      setPlace((p) => ({ position, last: Math.max(p.last, position) }));
+    }
+    show(l);
+  });
+  onCleanup(stop);
 
   return {
     view,
@@ -156,17 +230,10 @@ export function createExplorer(initialView: ViewKind = "alloy") {
     /** Follow a reference, possibly into the other view. */
     navigate: (v: ViewKind, id: string) => go({ view: v, id }),
     switchView: (v: ViewKind) => go({ view: v, id: selection[v] }),
-    canGoBack: () => history().length > 0,
-    back: () => {
-      const h = history();
-      const last = h[h.length - 1];
-      if (!last) return;
-      setHistory(h.slice(0, -1));
-      setView(last.view);
-      setSelection((s) => {
-        s[last.view] = last.id;
-      });
-    },
+    canGoBack: () => place().position > 0,
+    canGoForward: () => place().position < place().last,
+    back: () => history.back(),
+    forward: () => history.forward(),
   };
 }
 

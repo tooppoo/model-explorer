@@ -24,7 +24,7 @@ npm run test:cli            # reportage: generator CLI end to end, incl. regener
 npm run test:e2e            # Playwright: the built app, and the dev server with no Solid diagnostics (npx playwright install chromium)
 ```
 
-The app is a client-side SolidJS 2 application. `dist/` is self-contained, and any static file server can serve it, because the client fetches `data/*.json` relative to the page.
+The app is a client-side SolidJS 2 application. `dist/` is self-contained, and any static file server can serve it, because the client fetches `data/*.json` relative to the page. The URL hash records the active view and selection (for example `#view=quint&sel=state%3A2`), so browser back and forward, reloads and shared links show the same element.
 
 The UI language is fixed per build by `VITE_LOCALE` (`en`, the default, or `ja`; any other value fails the build). Model text — names, comments, source, and the model description — is shown as written.
 
