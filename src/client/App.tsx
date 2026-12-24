@@ -89,25 +89,32 @@ export function App() {
   return (
     <div class="app">
       <header class="topbar">
-        <h1>{t.appTitle}</h1>
-        <nav class="tabs" role="tablist">
-          <For each={VIEWS}>
-            {(v) => (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={explorer.view() === v ? "true" : "false"}
-                class={{ active: explorer.view() === v }}
-                onClick={() => explorer.switchView(v)}
-              >
-                {t.tabs[v]}
-              </button>
-            )}
-          </For>
+        <div class="brand">
+          <h1>{t.appTitle}</h1>
+          <nav class="tabs" role="tablist">
+            <For each={VIEWS}>
+              {(v) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={explorer.view() === v ? "true" : "false"}
+                  class={{ active: explorer.view() === v }}
+                  onClick={() => explorer.switchView(v)}
+                >
+                  {t.tabs[v]}
+                </button>
+              )}
+            </For>
+          </nav>
+        </div>
+        <nav class="history-nav" aria-label={t.historyNav}>
+          <button type="button" disabled={!explorer.canGoBack()} onClick={() => explorer.back()}>
+            {t.back}
+          </button>
+          <button type="button" disabled={!explorer.canGoForward()} onClick={() => explorer.forward()}>
+            {t.forward}
+          </button>
         </nav>
-        <button type="button" class="back" disabled={!explorer.canGoBack()} onClick={() => explorer.back()}>
-          {t.back}
-        </button>
       </header>
       <Errored fallback={(err) => <div class="error" role="alert">{t.load.unexpected(String(err()))}</div>}>
         <Loading fallback={<p class="empty">{t.load.loadingManifest}</p>}>

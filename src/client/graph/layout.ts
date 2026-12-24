@@ -55,9 +55,10 @@ export function layoutGraph(
   rankdir: "LR" | "TB" = "LR",
   reserveLabelSpace = true,
   roots: string[] = [],
+  ranksep = 90,
 ): Layout {
   const g = new Graph({ multigraph: true });
-  g.setGraph({ rankdir, acyclicer: "greedy", nodesep: 40, ranksep: 90, edgesep: 20, marginx: 20, marginy: 20 });
+  g.setGraph({ rankdir, acyclicer: "greedy", nodesep: 40, ranksep, edgesep: 20, marginx: 20, marginy: 20 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const n of nodes) g.setNode(n.id, nodeSize(n));
   const ids = new Set(nodes.map((n) => n.id));
@@ -93,4 +94,26 @@ export function layoutGraph(
     width: graph.width ?? 0,
     height: graph.height ?? 0,
   };
+}
+
+/** SVG path data through the points: straight segments, or a uniform cubic B-spline that bends smoothly. */
+export function edgePath(points: Point[], curved = false): string {
+  const [first, ...rest] = points;
+  if (!first) return "";
+  if (!curved || points.length < 3) return [`M${first.x},${first.y}`, ...rest.map((p) => `L${p.x},${p.y}`)].join(" ");
+  const at = (x: number, y: number) => `${x},${y}`;
+  const parts = [`M${at(first.x, first.y)}`];
+  let [p0, p1] = [first, rest[0]!];
+  parts.push(`L${at((5 * p0.x + p1.x) / 6, (5 * p0.y + p1.y) / 6)}`);
+  const curveTo = (q: Point) =>
+    parts.push(
+      `C${at((2 * p0.x + p1.x) / 3, (2 * p0.y + p1.y) / 3)} ${at((p0.x + 2 * p1.x) / 3, (p0.y + 2 * p1.y) / 3)} ${at((p0.x + 4 * p1.x + q.x) / 6, (p0.y + 4 * p1.y + q.y) / 6)}`,
+    );
+  for (const q of rest.slice(1)) {
+    curveTo(q);
+    [p0, p1] = [p1, q];
+  }
+  curveTo(p1);
+  parts.push(`L${at(p1.x, p1.y)}`);
+  return parts.join(" ");
 }

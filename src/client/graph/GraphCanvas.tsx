@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { t } from "../i18n";
-import { layoutGraph, type GraphEdge, type GraphNode, type Point } from "./layout";
+import { edgePath, layoutGraph, type GraphEdge, type GraphNode, type Point } from "./layout";
 
 interface Props {
   nodes: GraphNode[];
@@ -14,6 +14,10 @@ interface Props {
   edgeLabels?: "always" | "selection";
   /** Nodes laid out first (e.g. initial states); others are ranked by distance from them. */
   roots?: string[];
+  /** Distance between ranks. */
+  rankGap?: number;
+  /** Draw edges as smooth curves instead of straight segments. */
+  curved?: boolean;
 }
 
 interface View {
@@ -29,11 +33,9 @@ const labelPosition = (e: { points: Point[]; labelAt: Point }) => {
 
 const MIN_FIT = 0.75;
 
-const path = (points: Point[]) => points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
-
 export function GraphCanvas(props: Props) {
   let svg: SVGSVGElement | undefined;
-  const placed = createMemo(() => layoutGraph(props.nodes, props.edges, props.rankdir, props.edgeLabels !== "selection", props.roots));
+  const placed = createMemo(() => layoutGraph(props.nodes, props.edges, props.rankdir, props.edgeLabels !== "selection", props.roots, props.rankGap));
   const [view, setView] = createSignal<View>({ x: 0, y: 0, k: 1 });
   const [drag, setDrag] = createSignal<{ px: number; py: number; moved: boolean } | null>(null);
 
@@ -121,8 +123,8 @@ export function GraphCanvas(props: Props) {
           <For each={placed().edges}>
             {(e) => (
               <g class={`edge ${state(e.id)}`} data-id={e.id} onClick={select(e.id)}>
-                <path d={path(e.points)} class="edge-hit" />
-                <path d={path(e.points)} class={["edge-line", { dashed: !!e.dashed }]} marker-end="url(#arrow)" />
+                <path d={edgePath(e.points, props.curved)} class="edge-hit" />
+                <path d={edgePath(e.points, props.curved)} class={["edge-line", { dashed: !!e.dashed }]} marker-end="url(#arrow)" />
                 <title>{e.label}</title>
                 <Show when={props.edgeLabels !== "selection" || state(e.id) === "selected" || state(e.id) === "highlighted"}>
                   <text {...labelPosition(e)} class="edge-label" text-anchor="middle" dominant-baseline="middle">

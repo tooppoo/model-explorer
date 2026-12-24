@@ -14,6 +14,10 @@ test("browsing both views emits no Solid diagnostics or errors", async ({ page }
   await page.locator('g.node[data-id="sig:Copy"]').click();
   await detail.getByRole("button", { name: "Loan.copy: one Copy" }).click();
   await page.getByRole("button", { name: "← Back" }).click();
+  await page.getByRole("button", { name: "Forward →" }).click();
+  await page.goBack();
+  await page.getByRole("separator", { name: "Resize the detail pane" }).focus();
+  await page.keyboard.press("ArrowLeft");
   await page.getByRole("navigation", { name: "Alloy elements" }).getByRole("button", { name: "check AtMostOneCopyPerMember for 3" }).click();
   await detail.getByRole("button", { name: "Show whole file" }).click();
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
