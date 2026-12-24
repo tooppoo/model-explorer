@@ -70,10 +70,43 @@ export function stateActivity(d: QuintViewData, stateId: string): StateActivity 
   };
 }
 
+/** The name to show for a declaration: its `@label` display name, or else its identifier. */
+export function shown(x: { name: string; displayName: string | null }): string {
+  return x.displayName ?? x.name;
+}
+
+/** The identifier to show beside a display name; undefined when the identifier is what is shown. */
+export function identifierBeside(x: { name: string; displayName: string | null }): string | undefined {
+  return x.displayName === null ? undefined : x.name;
+}
+
+/** An action parameter's shown name, or the name itself for an unknown action or parameter. */
+export function parameterName(d: QuintViewData, actionId: string, param: string): string {
+  const p = d.actions.find((a) => a.id === actionId)?.params.find((x) => x.name === param);
+  return p ? shown(p) : param;
+}
+
 export function transitionLabel(d: QuintViewData, t: QuintTransition): string {
-  const name = d.actions.find((a) => a.id === t.action)?.name ?? t.action;
-  const args = Object.entries(t.args).map(([k, v]) => `${k}=${v}`);
+  const action = d.actions.find((a) => a.id === t.action);
+  const name = action ? shown(action) : t.action;
+  const args = Object.entries(t.args).map(([k, v]) => `${parameterName(d, t.action, k)}=${v}`);
   return args.length ? `${name} ${args.join(" ")}` : name;
+}
+
+const ATOM = /^(.*)\$(\d+)$/;
+
+/** An Alloy atom such as `Copy$0`, with its signature's shown name in place of the signature name. */
+export function alloyAtom(d: AlloyViewData, atom: string): string {
+  const m = ATOM.exec(atom);
+  const sig = m && d.signatures.find((s) => s.name === m[1]);
+  return m && sig ? `${shown(sig)}$${m[2]}` : atom;
+}
+
+/** The shown name of a field of the atom's signature, as it appears in an Alloy instance. */
+export function alloyAtomField(d: AlloyViewData, atom: string, field: string): string {
+  const owner = ATOM.exec(atom)?.[1];
+  const relation = d.relations.find((r) => r.id === `field:${owner}.${field}`);
+  return relation ? shown(relation) : field;
 }
 
 /** Whether the outcome matches the command's declared `expect` (1 = a solution, 0 = none). */

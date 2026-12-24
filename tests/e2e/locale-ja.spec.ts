@@ -7,7 +7,7 @@ test("a Japanese build shows the UI and generator notes in Japanese", async ({ p
   await expect(page.getByRole("tab", { name: "構造（Alloy）" })).toHaveAttribute("aria-selected", "true");
 
   const detail = page.getByRole("complementary", { name: "詳細" });
-  await expect(detail.getByRole("heading", { name: "Library lending — 構造" })).toBeVisible();
+  await expect(detail.getByRole("heading", { name: "図書館の貸出 — 構造" })).toBeVisible();
   await expect(detail).toContainText("コマンドの結果は、記載したスコープ内でのみ成り立つ。");
 
   await page.getByRole("tab", { name: "状態遷移（Quint）" }).click();

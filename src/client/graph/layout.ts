@@ -40,11 +40,20 @@ export interface Layout {
 }
 
 const CHAR = 8.6;
+/** CJK ideographs, kana, Hangul and full-width forms take about two Latin character widths. */
+const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꥠ-꥿가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
+
+/** Text width in Latin character widths, counting wide characters twice. */
+export function columns(text: string): number {
+  let n = 0;
+  for (const ch of text) n += WIDE.test(ch) ? 2 : 1;
+  return n;
+}
 const LINE = 19;
 const PAD = 14;
 
 function nodeSize(n: GraphNode): { width: number; height: number } {
-  const longest = Math.max(n.title.length + (n.tag ? n.tag.length + 3 : 0), ...n.lines.map((l) => l.length));
+  const longest = Math.max(columns(n.title) + (n.tag ? columns(n.tag) + 3 : 0), ...n.lines.map(columns));
   return { width: Math.max(80, longest * CHAR + 2 * PAD), height: (1 + n.lines.length) * LINE + PAD };
 }
 
@@ -77,7 +86,7 @@ export function layoutGraph(
   const isBack = (e: GraphEdge) => (depth.get(e.target) ?? Infinity) < (depth.get(e.source) ?? -Infinity);
   for (const e of kept) {
     const [v, w] = isBack(e) ? [e.target, e.source] : [e.source, e.target];
-    g.setEdge(v, w, reserveLabelSpace ? { width: e.label.length * CHAR * 0.9, height: LINE, labelpos: "c" } : {}, e.id);
+    g.setEdge(v, w, reserveLabelSpace ? { width: columns(e.label) * CHAR * 0.9, height: LINE, labelpos: "c" } : {}, e.id);
   }
   layout(g);
   const graph = g.graph();

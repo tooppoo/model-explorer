@@ -56,7 +56,7 @@ Each result says what kind of evidence it is:
 
 - Alloy command outcomes are **bounded checks**: they hold only within the stated scope. A command may declare `expect 1` (a solution exists) or `expect 0` (none). The view shows whether the outcome met it, and `npm test` fails if committed data has an unmet expectation.
 - Quint invariant outcomes are **sampled checks**: random simulation with the recorded seed, sample count, and step bound. They are not proofs.
-- Quint states are named by their values: map-typed variables sharing a declared key type are listed per key (`c1: Loaned(m2) · c2: Available`).
+- Quint states are named by their values: map-typed variables sharing a declared key type are listed per key (`c1: Loaned(m2) · c2: Available`), with variants shown by their display names.
 - Quint states and transitions are **observed executions**. An action with no observed transition from a state was *not observed* there, which does not show that it is disabled. Unobserved states may be reachable.
 - Paragraph references are names that occur in the text, not a semantic dependency analysis.
 - Correspondences between Alloy and Quint elements are declared by hand and are always `semanticStatus: "unverified"`.
@@ -68,6 +68,22 @@ The data contains no formal proofs and no synthetic data.
 The Alloy scanner accepts top-level `module`, signatures with optional `abstract`/`one`/`lone`/`some` and `extends`, fields of the form `name: [one|lone|some|set] Sig`, `fact`, `pred`, `assert`, and `run`/`check` commands with unique names and an optional trailing `expect 0|1`. Anything else (for example `fun`, `open`, subset or mutable signatures, signature facts, relational field types) stops generation with `MODEL_UNSUPPORTED_CONSTRUCT` and the source line.
 
 A Quint model is one module per file. `model.json` names its `init` and `step` actions, its invariants, and the simulation settings. Steps are attributed to the top-level actions recorded in `mbt::actionTaken`.
+
+## Descriptions and display names
+
+The comment lines directly above a declaration become its description (`//` or `--` in Alloy, `//` or `///` in Quint). Inside that comment, `@label` lines set the names the explorer shows; the identifier is still shown in the detail pane.
+
+```quint
+/// @label Lending status
+/// @label Available = On the shelf
+/// @label Loaned = Lent out
+/// Lending status of one copy.
+type CopyStatus = Available | Loaned
+```
+
+- `@label <name>` names the declaration: an Alloy signature, field, `fact`, `pred`, `assert` or command; a Quint variable, action or invariant.
+- `@label <member> = <name>` names a Quint sum-type variant in the type's comment, or an action parameter in the action's comment. Neither can carry a comment of its own.
+- An `@label` with no name, a second `@label` for the same target, or a member the declaration does not have stops generation with `MODEL_INVALID_LABEL` and the comment line.
 
 ## Adding a model
 

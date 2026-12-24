@@ -197,6 +197,7 @@
         "required": [
           "id",
           "name",
+          "displayName",
           "type",
           "description",
           "span",
@@ -209,6 +210,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "type": {
@@ -258,6 +266,7 @@
         "required": [
           "id",
           "name",
+          "displayName",
           "role",
           "params",
           "guards",
@@ -275,6 +284,13 @@
             "type": "string",
             "minLength": 1
           },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
           "role": {
             "enum": [
               "init",
@@ -289,11 +305,19 @@
               "additionalProperties": false,
               "required": [
                 "name",
+                "displayName",
                 "type"
               ],
               "properties": {
                 "name": {
                   "type": "string",
+                  "minLength": 1
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "minLength": 1
                 },
                 "type": {
@@ -360,6 +384,7 @@
         "required": [
           "id",
           "name",
+          "displayName",
           "description",
           "span",
           "origin",
@@ -372,6 +397,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "description": {

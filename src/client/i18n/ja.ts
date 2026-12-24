@@ -62,6 +62,7 @@ export const ja: Messages = {
   detail: {
     pane: "詳細",
     resize: "詳細ペインの幅を変更",
+    identifierTitle: "モデルのソース上の識別子",
     none: "なし",
     missing: (id) => `⚠ データにありません: ${id}`,
     missingTitle: "参照先の要素がデータにありません",
@@ -182,7 +183,7 @@ export const ja: Messages = {
     "alloy.scanner-scope": "多重度・extends・ソース上の範囲・段落・参照は、簡易ソーススキャナで抽出している。",
     "alloy.references-lexical": "段落の参照は本文に出てくる名前であり、意味的な依存解析ではない。",
     "alloy.bounded-scope": "コマンドの結果は、記載したスコープ内でのみ成り立つ。",
-    "descriptions-from-comments": "説明は各宣言の直前にあるコメント行である。",
+    "descriptions-from-comments": "説明と表示名は各宣言の直前にあるコメント行から取る。表示名は `@label` 行で指定する。",
     "quint.typecheck": "quint typecheck がモデルを受理した。",
     "quint.config-declared": "設定したすべての不変条件と init・step 操作が宣言されている。",
     "quint.observed-only": "状態と遷移はシミュレーションのトレースで観測したものである。他にも到達可能な状態がありうる。",
