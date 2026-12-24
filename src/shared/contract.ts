@@ -12,6 +12,8 @@ export const CONTRACT_VERSION = "0.1.0";
 const id = { type: "string", minLength: 1 } as const;
 const text = { type: "string" } as const;
 const nullableText = { type: ["string", "null"] } as const;
+/** Name to show instead of the identifier, from an `@label` comment line; null shows the identifier. */
+const displayName = { type: ["string", "null"], minLength: 1 } as const;
 
 const span = {
   type: "object",
@@ -169,10 +171,11 @@ export const alloyViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "abstract", "multiplicity", "parent", "description", "span", "origin"],
+        required: ["id", "name", "displayName", "abstract", "multiplicity", "parent", "description", "span", "origin"],
         properties: {
           id,
           name: id,
+          displayName,
           abstract: { type: "boolean" },
           multiplicity: alloyMultiplicity,
           parent: { ...nullableText, description: "Signature id this one extends." },
@@ -187,10 +190,11 @@ export const alloyViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "from", "to", "multiplicity", "description", "span", "origin"],
+        required: ["id", "name", "displayName", "from", "to", "multiplicity", "description", "span", "origin"],
         properties: {
           id,
           name: id,
+          displayName,
           from: id,
           to: id,
           multiplicity: alloyMultiplicity,
@@ -205,11 +209,12 @@ export const alloyViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "kind", "name", "description", "span", "references", "origin"],
+        required: ["id", "kind", "name", "displayName", "description", "span", "references", "origin"],
         properties: {
           id,
           kind: { enum: ["fact", "pred", "assert"] },
           name: id,
+          displayName,
           description: nullableText,
           span,
           references: {
@@ -226,11 +231,12 @@ export const alloyViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "kind", "name", "target", "source", "span", "scope", "outcome", "expect", "instance", "origin"],
+        required: ["id", "kind", "name", "displayName", "target", "source", "span", "scope", "outcome", "expect", "instance", "origin"],
         properties: {
           id,
           kind: { enum: ["run", "check"] },
           name: id,
+          displayName,
           target: { ...nullableText, description: "Paragraph id the command runs or checks." },
           source: id,
           span,
@@ -289,8 +295,8 @@ export const quintViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "type", "description", "span", "origin"],
-        properties: { id, name: id, type: id, description: nullableText, span, origin },
+        required: ["id", "name", "displayName", "type", "description", "span", "origin"],
+        properties: { id, name: id, displayName, type: id, description: nullableText, span, origin },
       },
     },
     actions: {
@@ -298,18 +304,19 @@ export const quintViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "role", "params", "guards", "updates", "description", "span", "origin"],
+        required: ["id", "name", "displayName", "role", "params", "guards", "updates", "description", "span", "origin"],
         properties: {
           id,
           name: id,
+          displayName,
           role: { enum: ["init", "step", "action"] },
           params: {
             type: "array",
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["name", "type"],
-              properties: { name: id, type: id },
+              required: ["name", "displayName", "type"],
+              properties: { name: id, displayName, type: id },
             },
           },
           guards: { type: "array", items: text, description: "Conjuncts of a top-level all{} without assignments." },
@@ -325,8 +332,8 @@ export const quintViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "name", "description", "span", "origin", "check"],
-        properties: { id, name: id, description: nullableText, span, origin, check: quintCheck },
+        required: ["id", "name", "displayName", "description", "span", "origin", "check"],
+        properties: { id, name: id, displayName, description: nullableText, span, origin, check: quintCheck },
       },
     },
     simulation: {

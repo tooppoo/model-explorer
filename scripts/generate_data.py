@@ -31,7 +31,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_VERSION = "0.1.0"
@@ -80,18 +80,63 @@ def line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
-def comment_above(lines: list[str], start_line: int, markers: tuple[str, ...]) -> str | None:
-    """Contiguous comment lines directly above a 1-based line, without markers."""
-    out: list[str] = []
+LABEL_LINE = re.compile(r"@label\s+(?:(?P<member>[A-Za-z_]\w*)\s*=\s*)?(?P<text>\S.*?)\s*")
+
+
+@dataclass(frozen=True)
+class Doc:
+    """The comment directly above a declaration: its description and `@label` display names."""
+
+    description: str | None
+    display_name: str | None
+    members: dict[str, str]
+
+
+def doc_above(
+    lines: list[str], start_line: int, markers: tuple[str, ...], path: str, members: Iterable[str] = ()
+) -> Doc:
+    """Read the contiguous comment lines directly above a 1-based line.
+
+    `@label <text>` names the declaration; `@label <member> = <text>` names one of
+    `members` (a variant or parameter). Other lines form the description.
+    """
+    found: list[tuple[int, str]] = []
     i = start_line - 2
     while i >= 0:
         stripped = lines[i].strip()
         marker = next((m for m in markers if stripped.startswith(m)), None)
         if marker is None:
             break
-        out.append(stripped[len(marker):].strip())
+        found.append((i + 1, stripped[len(marker):].strip()))
         i -= 1
-    return " ".join(reversed(out)) or None
+    allowed = set(members)
+    description: list[str] = []
+    own: str | None = None
+    named: dict[str, str] = {}
+
+    def invalid(line: int, message: str, recovery: str) -> GenerationError:
+        return GenerationError("MODEL_INVALID_LABEL", "input", message, recovery, path, line)
+
+    for line, body in reversed(found):
+        if not body.startswith("@label"):
+            description.append(body)
+            continue
+        m = LABEL_LINE.fullmatch(body)
+        if m is None:
+            raise invalid(line, "An `@label` line needs a name after it.", "Write `@label <name>` or `@label <member> = <name>`.")
+        member, label = m.group("member"), m.group("text")
+        if member is None:
+            if own is not None:
+                raise invalid(line, "The declaration has more than one `@label`.", "Keep one `@label <name>` line.")
+            own = label
+        elif member not in allowed:
+            known = ", ".join(sorted(allowed)) or "none"
+            raise invalid(line, f"`{member}` is not a variant or parameter of this declaration (known: {known}).", "Fix the name before `=`.")
+        elif member in named:
+            raise invalid(line, f"`{member}` has more than one `@label`.", "Keep one `@label` line per name.")
+        else:
+            named[member] = label
+    return Doc(" ".join(description) or None, own, named)
 
 
 def run_tool(argv: list[str], tool: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -212,7 +257,7 @@ def extract_alloy(rel_path: str, text: str) -> dict[str, Any]:
     fields: list[dict[str, Any]] = []
     paragraphs: list[dict[str, Any]] = []
     commands: list[dict[str, Any]] = []
-    describe = lambda line: comment_above(lines, line, ("//", "--"))  # noqa: E731
+    doc = lambda line: doc_above(lines, line, ("//", "--"), rel_path)  # noqa: E731
 
     consumed_to = -1
     for start in depth_zero_statements(code):
@@ -241,29 +286,33 @@ def extract_alloy(rel_path: str, text: str) -> dict[str, Any]:
                 raise unsupported(rel_path, line, "signature facts")
             names = [n.strip() for n in sig.group("names").split(",")]
             mult = next((m for m in mods if m in MULTIPLICITIES), "set")
+            sig_doc = doc(line)
             for name in names:
                 sigs.append({
                     "id": f"sig:{name}",
                     "name": name,
+                    "displayName": sig_doc.display_name,
                     "abstract": "abstract" in mods,
                     "multiplicity": mult,
                     "parent": f"sig:{sig.group('parent')}" if sig.group("parent") else None,
-                    "description": describe(line),
+                    "description": sig_doc.description,
                     "span": {"startLine": line, "endLine": line_of(text, close_at)},
                     "origin": "builtin-extractor",
                 })
-            fields.extend(extract_fields(rel_path, text, code, open_at, close_at, names, describe))
+            fields.extend(extract_fields(rel_path, text, code, open_at, close_at, names, doc))
             continue
         para = PARAGRAPH_HEADER.match(rest)
         if para:
             close_at = matching_brace(code, start + para.end() - 1)
             consumed_to = close_at
             name = para.group("name") or f"{para.group('kind')}@L{line}"
+            para_doc = doc(line)
             paragraphs.append({
                 "id": f"{para.group('kind')}:{name}",
                 "kind": para.group("kind"),
                 "name": name,
-                "description": describe(line),
+                "displayName": para_doc.display_name,
+                "description": para_doc.description,
                 "span": {"startLine": line, "endLine": line_of(text, close_at)},
                 "body": code[start + len(para.group("kind")):close_at],
                 "origin": "builtin-extractor",
@@ -284,6 +333,7 @@ def extract_alloy(rel_path: str, text: str) -> dict[str, Any]:
                 "label": cmd.group("label"),
                 "targetName": target,
                 "expect": None if expect is None else min(int(expect.group(1)), 1),
+                "displayName": doc(line).display_name,
                 "span": {"startLine": line, "endLine": line_of(text, eol)},
             })
             continue
@@ -321,7 +371,7 @@ def extract_alloy(rel_path: str, text: str) -> dict[str, Any]:
     }
 
 
-def extract_fields(rel_path, text, code, open_at, close_at, owners, describe):
+def extract_fields(rel_path, text, code, open_at, close_at, owners, doc):
     if len(owners) != 1 and code[open_at + 1:close_at].strip():
         raise unsupported(rel_path, line_of(text, open_at), "fields on multi-name signature declarations")
     out, pending = [], []
@@ -345,13 +395,15 @@ def extract_fields(rel_path, text, code, open_at, close_at, owners, describe):
             raise unsupported(rel_path, line, f"field type expressions other than a single signature (`{decl.strip()}`)")
         for fname, fstart in [*pending, (name.strip(), part_start)]:
             fline = line_of(text, fstart)
+            field_doc = doc(fline)
             out.append({
                 "id": f"field:{owners[0]}.{fname}",
                 "name": fname,
+                "displayName": field_doc.display_name,
                 "from": f"sig:{owners[0]}",
                 "toName": type_tokens[0],
                 "multiplicity": mult,
-                "description": describe(fline),
+                "description": field_doc.description,
                 "span": {"startLine": fline, "endLine": line},
                 "origin": "builtin-extractor",
             })
@@ -423,6 +475,7 @@ def merge_alloy(extracted: dict[str, Any], receipt: dict[str, Any], rel_path: st
             "id": f"cmd:{i}",
             "kind": c["kind"],
             "name": c["name"],
+            "displayName": c["displayName"],
             "target": c["target"],
             "source": t["source"],
             "span": c["span"],
@@ -470,7 +523,7 @@ def build_alloy_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
             "checks": checks,
             "notes": statements(
                 ("alloy.scanner-scope", "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner."),
-                ("descriptions-from-comments", "Descriptions are the comment lines directly above each declaration."),
+                ("descriptions-from-comments", "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."),
                 ("alloy.references-lexical", "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis."),
                 ("alloy.bounded-scope", "Command outcomes hold only within the stated scope."),
             ),
@@ -527,7 +580,7 @@ def collect_ids(node: Any):
             yield from collect_ids(v)
 
 
-def quint_action(decl: dict[str, Any], sm: SourceMap, role: str, describe) -> dict[str, Any]:
+def quint_action(decl: dict[str, Any], sm: SourceMap, role: str, doc: Callable[..., Doc]) -> dict[str, Any]:
     expr = decl["expr"]
     params, body = [], expr
     if expr.get("kind") == "lambda":
@@ -535,21 +588,25 @@ def quint_action(decl: dict[str, Any], sm: SourceMap, role: str, describe) -> di
         sig_args = (decl.get("typeAnnotation") or {}).get("args") or []
         for i, p in enumerate(expr["params"]):
             annotation = p.get("typeAnnotation") or (sig_args[i] if i < len(sig_args) else None)
-            params.append({"name": p["name"], "type": sm.slice(annotation) if annotation else "?"})
+            params.append({"name": p["name"], "displayName": None, "type": sm.slice(annotation) if annotation else "?"})
     guards, updates = [], []
     if body.get("kind") == "app" and body.get("opcode") == "actionAll":
         for arg in body["args"]:
             target = updates if arg.get("kind") == "app" and arg.get("opcode") == "assign" else guards
             target.append(sm.slice(arg))
     span = sm.span(decl)
+    action_doc = doc(span["startLine"], [p["name"] for p in params])
+    for p in params:
+        p["displayName"] = action_doc.members.get(p["name"])
     return {
         "id": f"action:{decl['name']}",
         "name": decl["name"],
+        "displayName": action_doc.display_name,
         "role": role,
         "params": params,
         "guards": guards,
         "updates": updates,
-        "description": describe(span["startLine"]),
+        "description": action_doc.description,
         "span": span,
         "origin": "tool-output",
     }
@@ -676,24 +733,27 @@ def build_state_graph(
     return result, list(transitions.values()), steps
 
 
-def compact_itf(v: Any) -> str:
-    """Short rendering for labels: strings unquoted, unit variants by tag."""
+def compact_itf(v: Any, variants: dict[str, str] | None = None) -> str:
+    """Short rendering for labels: strings unquoted, variants by tag or by their display name in `variants`."""
+    names = variants or {}
     if isinstance(v, str):
         return v
     if isinstance(v, dict):
         if "#map" in v:
-            return "{" + ", ".join(f"{compact_itf(k)}: {compact_itf(x)}" for k, x in v["#map"]) + "}"
+            return "{" + ", ".join(f"{compact_itf(k, names)}: {compact_itf(x, names)}" for k, x in v["#map"]) + "}"
         if "#set" in v:
-            return "{" + ", ".join(compact_itf(x) for x in v["#set"]) + "}"
+            return "{" + ", ".join(compact_itf(x, names) for x in v["#set"]) + "}"
         if "#tup" in v:
-            return "(" + ", ".join(compact_itf(x) for x in v["#tup"]) + ")"
+            return "(" + ", ".join(compact_itf(x, names) for x in v["#tup"]) + ")"
         if set(v) == {"tag", "value"}:
-            inner = v["value"]
-            return v["tag"] if isinstance(inner, dict) and inner.get("#tup") == [] else f"{v['tag']}({compact_itf(inner)})"
+            inner, tag = v["value"], names.get(v["tag"], v["tag"])
+            return tag if isinstance(inner, dict) and inner.get("#tup") == [] else f"{tag}({compact_itf(inner, names)})"
     return format_itf(v)
 
 
-def state_labeler(var_names: list[str], key_types: dict[str, str | None]) -> Callable[[dict[str, Any]], str]:
+def state_labeler(
+    var_names: list[str], key_types: dict[str, str | None], variants: dict[str, str] | None = None
+) -> Callable[[dict[str, Any]], str]:
     """Label a state by grouping map-typed variables that share a declared key type.
 
     Within a group each key is listed once with the first variable's value and
@@ -714,11 +774,11 @@ def state_labeler(var_names: list[str], key_types: dict[str, str | None]) -> Cal
             entries = []
             for k in keys:
                 key_value = next(m[k][0] for m in maps.values() if k in m)
-                vals = [compact_itf(maps[n][k][1]) if k in maps[n] else "-" for n in names]
+                vals = [compact_itf(maps[n][k][1], variants) if k in maps[n] else "-" for n in names]
                 rest = vals[1:] if any(v != "-" for v in vals[1:]) else []
-                entries.append(f"{compact_itf(key_value)}: {vals[0]}" + (f"({', '.join(rest)})" if rest else ""))
+                entries.append(f"{compact_itf(key_value, variants)}: {vals[0]}" + (f"({', '.join(rest)})" if rest else ""))
             parts.append(" · ".join(entries) if entries else f"{', '.join(names)}: empty")
-        parts += [f"{n}={compact_itf(values[n])}" for n in var_names if not key_types.get(n)]
+        parts += [f"{n}={compact_itf(values[n], variants)}" for n in var_names if not key_types.get(n)]
         return " | ".join(parts)
 
     return label
@@ -744,7 +804,7 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
     rel = path.relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
-    describe = lambda line: comment_above(lines, line, ("//",))  # noqa: E731
+    doc = lambda line, members=(): doc_above(lines, line, ("///", "//"), rel, members)  # noqa: E731
     quint = find_quint()
 
     ir_path, sm_path = workdir / "quint-ir.json", workdir / "quint-sourcemap.json"
@@ -775,11 +835,13 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
     for d in module["declarations"]:
         if d["kind"] == "var":
             span = sm.span(d)
+            var_doc = doc(span["startLine"])
             variables.append({
                 "id": f"var:{d['name']}",
                 "name": d["name"],
+                "displayName": var_doc.display_name,
                 "type": sm.slice(d["typeAnnotation"]),
-                "description": describe(span["startLine"]),
+                "description": var_doc.description,
                 "span": span,
                 "origin": "tool-output",
             })
@@ -787,8 +849,14 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
     for d in module["declarations"]:
         if d["kind"] == "def" and d.get("qualifier") == "action":
             role = "init" if d["name"] == qcfg["init"] else "step" if d["name"] == qcfg["step"] else "action"
-            actions.append(quint_action(d, sm, role, describe))
+            actions.append(quint_action(d, sm, role, doc))
     actions.sort(key=lambda a: a["span"]["startLine"])
+    # Sum-type variants cannot carry their own comment; the type's comment names them with `@label <variant> = ...`.
+    variant_names: dict[str, str] = {}
+    for d in module["declarations"]:
+        if d["kind"] == "typedef" and (d.get("type") or {}).get("kind") == "sum":
+            variants = [f["fieldName"] for f in d["type"]["fields"]["fields"]]
+            variant_names.update(doc(sm.span(d)["startLine"], variants).members)
 
     sim = qcfg["simulation"]
     invariants = []
@@ -796,10 +864,12 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
         d = require(name, "invariant")
         outcome = quint_run(quint, path, rel, sim, qcfg["init"], qcfg["step"], ["--invariant", name])
         span = sm.span(d)
+        inv_doc = doc(span["startLine"])
         invariants.append({
             "id": f"inv:{name}",
             "name": name,
-            "description": describe(span["startLine"]),
+            "displayName": inv_doc.display_name,
+            "description": inv_doc.description,
             "span": span,
             "origin": "tool-output",
             "check": {
@@ -826,7 +896,9 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
         for d in module["declarations"]
         if d["kind"] == "var"
     }
-    states, transitions, steps = build_state_graph(traces, var_names, action_ids, state_labeler(var_names, key_types))
+    states, transitions, steps = build_state_graph(
+        traces, var_names, action_ids, state_labeler(var_names, key_types, variant_names)
+    )
 
     return {
         "contractVersion": CONTRACT_VERSION,
@@ -850,7 +922,7 @@ def build_quint_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
                 ("quint.unobserved-not-disabled", "An action without an observed transition from a state was not observed there; that does not show it is disabled."),
                 ("quint.sampled-not-proof", "Invariant results are sampled checks (random simulation), not proofs."),
                 ("quint.state-labels", "State labels list map-typed variables grouped by declared key type: each key once, the first variable's value, then the others in parentheses when present."),
-                ("descriptions-from-comments", "Descriptions are the comment lines directly above each declaration."),
+                ("descriptions-from-comments", "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."),
             ),
         },
         "correspondences": [],

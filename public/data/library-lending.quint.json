@@ -2,12 +2,12 @@
   "contractVersion": "0.1.0",
   "modelId": "library-lending",
   "kind": "quint",
-  "title": "Library lending",
+  "title": "図書館の貸出",
   "source": {
     "path": "models/library-lending/library_lending.qnt",
     "moduleName": "library_lending",
-    "sha256": "d4190c35c0db22ee7a5a1cf671c1145d712c62489eaba4f517e4d5bf45b1b308",
-    "content": "// Library lending system: state-transition model.\nmodule library_lending {\n  // Lending status of a physical copy.\n  type CopyStatus = Available | Loaned\n\n  type MemberId = str\n  type CopyId = str\n\n  // Registered members.\n  pure val MEMBERS: Set[MemberId] = Set(\"m1\", \"m2\")\n\n  // Physical, lendable copies.\n  pure val COPIES: Set[CopyId] = Set(\"c1\", \"c2\")\n\n  // Lending status of every copy.\n  var status: CopyId -> CopyStatus\n\n  // The member holding each loaned copy.\n  var borrower: CopyId -> MemberId\n\n  // Every copy starts available and nobody holds anything.\n  action init = all {\n    status' = COPIES.mapBy(_ => Available),\n    borrower' = Map(),\n  }\n\n  // Member m borrows copy c, which must be available.\n  action borrow(m: MemberId, c: CopyId): bool = all {\n    m.in(MEMBERS),\n    c.in(COPIES),\n    status.get(c) == Available,\n    status' = status.set(c, Loaned),\n    borrower' = borrower.put(c, m),\n  }\n\n  // The holder of copy c returns it.\n  action returnCopy(c: CopyId): bool = all {\n    c.in(COPIES),\n    status.get(c) == Loaned,\n    status' = status.set(c, Available),\n    borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k)),\n  }\n\n  action step = any {\n    nondet m = MEMBERS.oneOf()\n    nondet c = COPIES.oneOf()\n    borrow(m, c),\n    nondet c = COPIES.oneOf()\n    returnCopy(c),\n  }\n\n  // Every loaned copy has a recorded borrower.\n  val loanedHasBorrower = COPIES.forall(c =>\n    status.get(c) == Loaned implies borrower.keys().contains(c)\n  )\n\n  // Only loaned copies have a recorded borrower.\n  val borrowerOnlyForLoaned = borrower.keys().forall(c =>\n    c.in(COPIES) and status.get(c) == Loaned\n  )\n\n  // Every borrower is a registered member.\n  val borrowerIsMember = borrower.keys().forall(c =>\n    borrower.get(c).in(MEMBERS)\n  )\n}\n"
+    "sha256": "c3bd4c70f545b18457d849f8be1b6ab02bd0c40fe40b19bd24ac7b6bcbdce287",
+    "content": "// 図書館の貸出：状態遷移モデル。\nmodule library_lending {\n  /// @label 貸出状態\n  /// @label Available = 貸出可能\n  /// @label Loaned = 貸出中\n  /// 蔵書 1 冊ごとの貸出状態。\n  type CopyStatus = Available | Loaned\n\n  type MemberId = str\n  type CopyId = str\n\n  /// 登録済みの会員。\n  pure val MEMBERS: Set[MemberId] = Set(\"会員1\", \"会員2\")\n\n  /// 貸し出せる蔵書（物理的な 1 冊）。\n  pure val COPIES: Set[CopyId] = Set(\"蔵書1\", \"蔵書2\")\n\n  /// @label 貸出状態\n  /// 蔵書ごとの貸出状態。\n  var status: CopyId -> CopyStatus\n\n  /// @label 借り手\n  /// 貸出中の蔵書を持っている会員。\n  var borrower: CopyId -> MemberId\n\n  /// @label 初期化\n  /// すべての蔵書が貸出可能で、誰も何も借りていない。\n  action init = all {\n    status' = COPIES.mapBy(_ => Available),\n    borrower' = Map(),\n  }\n\n  /// @label 借りる\n  /// @label m = 会員\n  /// @label c = 蔵書\n  /// 会員 m が貸出可能な蔵書 c を借りる。\n  action borrow(m: MemberId, c: CopyId): bool = all {\n    m.in(MEMBERS),\n    c.in(COPIES),\n    status.get(c) == Available,\n    status' = status.set(c, Loaned),\n    borrower' = borrower.put(c, m),\n  }\n\n  /// @label 返す\n  /// @label c = 蔵書\n  /// 蔵書 c を借りている会員が返却する。\n  action returnCopy(c: CopyId): bool = all {\n    c.in(COPIES),\n    status.get(c) == Loaned,\n    status' = status.set(c, Available),\n    borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k)),\n  }\n\n  /// @label 1 ステップ\n  /// いずれかの会員と蔵書について、借りるか返すかを 1 回行う。\n  action step = any {\n    nondet m = MEMBERS.oneOf()\n    nondet c = COPIES.oneOf()\n    borrow(m, c),\n    nondet c = COPIES.oneOf()\n    returnCopy(c),\n  }\n\n  /// @label 貸出中なら借り手がいる\n  /// 貸出中の蔵書には、必ず借り手が記録されている。\n  val loanedHasBorrower = COPIES.forall(c =>\n    status.get(c) == Loaned implies borrower.keys().contains(c)\n  )\n\n  /// @label 借り手は貸出中の蔵書だけ\n  /// 借り手が記録されているのは、貸出中の蔵書だけ。\n  val borrowerOnlyForLoaned = borrower.keys().forall(c =>\n    c.in(COPIES) and status.get(c) == Loaned\n  )\n\n  /// @label 借り手は会員\n  /// 借り手は必ず登録済みの会員。\n  val borrowerIsMember = borrower.keys().forall(c =>\n    borrower.get(c).in(MEMBERS)\n  )\n}\n"
   },
   "generation": {
     "generator": "scripts/generate_data.py",
@@ -47,7 +47,7 @@
       },
       {
         "id": "descriptions-from-comments",
-        "text": "Descriptions are the comment lines directly above each declaration."
+        "text": "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."
       }
     ]
   },
@@ -56,7 +56,7 @@
       "localId": "var:borrower",
       "targetView": "alloy",
       "targetId": "sig:Member",
-      "label": "borrower values are members",
+      "label": "借り手の値は会員",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -64,7 +64,7 @@
       "localId": "var:status",
       "targetView": "alloy",
       "targetId": "sig:Copy",
-      "label": "status is kept per copy",
+      "label": "貸出状態は蔵書ごとに持つ",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -72,7 +72,7 @@
       "localId": "var:borrower",
       "targetView": "alloy",
       "targetId": "sig:Loan",
-      "label": "an active loan is a borrower entry",
+      "label": "進行中の貸出は借り手の 1 エントリ",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -80,7 +80,7 @@
       "localId": "var:borrower",
       "targetView": "alloy",
       "targetId": "fact:NoDuplicateLoan",
-      "label": "a map holds at most one borrower per copy",
+      "label": "Map は蔵書ごとに借り手を高々 1 人しか持たない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -88,7 +88,7 @@
       "localId": "action:borrow",
       "targetView": "alloy",
       "targetId": "pred:available",
-      "label": "borrow requires an available copy",
+      "label": "借りるには貸出可能な蔵書が必要",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     }
@@ -97,22 +97,24 @@
     {
       "id": "var:status",
       "name": "status",
+      "displayName": "貸出状態",
       "type": "CopyId -> CopyStatus",
-      "description": "Lending status of every copy.",
+      "description": "蔵書ごとの貸出状態。",
       "span": {
-        "startLine": 16,
-        "endLine": 16
+        "startLine": 20,
+        "endLine": 20
       },
       "origin": "tool-output"
     },
     {
       "id": "var:borrower",
       "name": "borrower",
+      "displayName": "借り手",
       "type": "CopyId -> MemberId",
-      "description": "The member holding each loaned copy.",
+      "description": "貸出中の蔵書を持っている会員。",
       "span": {
-        "startLine": 19,
-        "endLine": 19
+        "startLine": 24,
+        "endLine": 24
       },
       "origin": "tool-output"
     }
@@ -121,6 +123,7 @@
     {
       "id": "action:init",
       "name": "init",
+      "displayName": "初期化",
       "role": "init",
       "params": [],
       "guards": [],
@@ -128,24 +131,27 @@
         "status' = COPIES.mapBy(_ => Available)",
         "borrower' = Map()"
       ],
-      "description": "Every copy starts available and nobody holds anything.",
+      "description": "すべての蔵書が貸出可能で、誰も何も借りていない。",
       "span": {
-        "startLine": 22,
-        "endLine": 25
+        "startLine": 28,
+        "endLine": 31
       },
       "origin": "tool-output"
     },
     {
       "id": "action:borrow",
       "name": "borrow",
+      "displayName": "借りる",
       "role": "action",
       "params": [
         {
           "name": "m",
+          "displayName": "会員",
           "type": "MemberId"
         },
         {
           "name": "c",
+          "displayName": "蔵書",
           "type": "CopyId"
         }
       ],
@@ -158,20 +164,22 @@
         "status' = status.set(c, Loaned)",
         "borrower' = borrower.put(c, m)"
       ],
-      "description": "Member m borrows copy c, which must be available.",
+      "description": "会員 m が貸出可能な蔵書 c を借りる。",
       "span": {
-        "startLine": 28,
-        "endLine": 34
+        "startLine": 37,
+        "endLine": 43
       },
       "origin": "tool-output"
     },
     {
       "id": "action:returnCopy",
       "name": "returnCopy",
+      "displayName": "返す",
       "role": "action",
       "params": [
         {
           "name": "c",
+          "displayName": "蔵書",
           "type": "CopyId"
         }
       ],
@@ -183,24 +191,25 @@
         "status' = status.set(c, Available)",
         "borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k))"
       ],
-      "description": "The holder of copy c returns it.",
+      "description": "蔵書 c を借りている会員が返却する。",
       "span": {
-        "startLine": 37,
-        "endLine": 42
+        "startLine": 48,
+        "endLine": 53
       },
       "origin": "tool-output"
     },
     {
       "id": "action:step",
       "name": "step",
+      "displayName": "1 ステップ",
       "role": "step",
       "params": [],
       "guards": [],
       "updates": [],
-      "description": null,
+      "description": "いずれかの会員と蔵書について、借りるか返すかを 1 回行う。",
       "span": {
-        "startLine": 44,
-        "endLine": 50
+        "startLine": 57,
+        "endLine": 63
       },
       "origin": "tool-output"
     }
@@ -209,10 +218,11 @@
     {
       "id": "inv:loanedHasBorrower",
       "name": "loanedHasBorrower",
-      "description": "Every loaned copy has a recorded borrower.",
+      "displayName": "貸出中なら借り手がいる",
+      "description": "貸出中の蔵書には、必ず借り手が記録されている。",
       "span": {
-        "startLine": 53,
-        "endLine": 55
+        "startLine": 67,
+        "endLine": 69
       },
       "origin": "tool-output",
       "check": {
@@ -226,10 +236,11 @@
     {
       "id": "inv:borrowerOnlyForLoaned",
       "name": "borrowerOnlyForLoaned",
-      "description": "Only loaned copies have a recorded borrower.",
+      "displayName": "借り手は貸出中の蔵書だけ",
+      "description": "借り手が記録されているのは、貸出中の蔵書だけ。",
       "span": {
-        "startLine": 58,
-        "endLine": 60
+        "startLine": 73,
+        "endLine": 75
       },
       "origin": "tool-output",
       "check": {
@@ -243,10 +254,11 @@
     {
       "id": "inv:borrowerIsMember",
       "name": "borrowerIsMember",
-      "description": "Every borrower is a registered member.",
+      "displayName": "借り手は会員",
+      "description": "借り手は必ず登録済みの会員。",
       "span": {
-        "startLine": 63,
-        "endLine": 65
+        "startLine": 79,
+        "endLine": 81
       },
       "origin": "tool-output",
       "check": {
@@ -270,10 +282,10 @@
   "states": [
     {
       "id": "state:0",
-      "label": "c1: Available · c2: Available",
+      "label": "蔵書1: 貸出可能 · 蔵書2: 貸出可能",
       "initial": true,
       "values": {
-        "status": "Map(\"c1\" -> Available, \"c2\" -> Available)",
+        "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Available)",
         "borrower": "Map()"
       },
       "observedCount": 98,
@@ -281,88 +293,88 @@
     },
     {
       "id": "state:1",
-      "label": "c1: Available · c2: Loaned(m1)",
+      "label": "蔵書1: 貸出可能 · 蔵書2: 貸出中(会員1)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c2\" -> \"m1\")"
+        "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書2\" -> \"会員1\")"
       },
       "observedCount": 29,
       "origin": "tool-output"
     },
     {
       "id": "state:2",
-      "label": "c1: Loaned(m2) · c2: Loaned(m1)",
+      "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出中(会員1)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c1\" -> \"m2\", \"c2\" -> \"m1\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書1\" -> \"会員2\", \"蔵書2\" -> \"会員1\")"
       },
       "observedCount": 13,
       "origin": "tool-output"
     },
     {
       "id": "state:3",
-      "label": "c1: Loaned(m2) · c2: Available",
+      "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出可能",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
-        "borrower": "Map(\"c1\" -> \"m2\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Available)",
+        "borrower": "Map(\"蔵書1\" -> \"会員2\")"
       },
       "observedCount": 33,
       "origin": "tool-output"
     },
     {
       "id": "state:4",
-      "label": "c1: Available · c2: Loaned(m2)",
+      "label": "蔵書1: 貸出可能 · 蔵書2: 貸出中(会員2)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Available, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c2\" -> \"m2\")"
+        "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書2\" -> \"会員2\")"
       },
       "observedCount": 36,
       "origin": "tool-output"
     },
     {
       "id": "state:5",
-      "label": "c1: Loaned(m1) · c2: Available",
+      "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出可能",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Available)",
-        "borrower": "Map(\"c1\" -> \"m1\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Available)",
+        "borrower": "Map(\"蔵書1\" -> \"会員1\")"
       },
       "observedCount": 22,
       "origin": "tool-output"
     },
     {
       "id": "state:6",
-      "label": "c1: Loaned(m1) · c2: Loaned(m2)",
+      "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出中(会員2)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c1\" -> \"m1\", \"c2\" -> \"m2\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書1\" -> \"会員1\", \"蔵書2\" -> \"会員2\")"
       },
       "observedCount": 12,
       "origin": "tool-output"
     },
     {
       "id": "state:7",
-      "label": "c1: Loaned(m1) · c2: Loaned(m1)",
+      "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出中(会員1)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c1\" -> \"m1\", \"c2\" -> \"m1\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書1\" -> \"会員1\", \"蔵書2\" -> \"会員1\")"
       },
       "observedCount": 9,
       "origin": "tool-output"
     },
     {
       "id": "state:8",
-      "label": "c1: Loaned(m2) · c2: Loaned(m2)",
+      "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出中(会員2)",
       "initial": false,
       "values": {
-        "status": "Map(\"c1\" -> Loaned, \"c2\" -> Loaned)",
-        "borrower": "Map(\"c1\" -> \"m2\", \"c2\" -> \"m2\")"
+        "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
+        "borrower": "Map(\"蔵書1\" -> \"会員2\", \"蔵書2\" -> \"会員2\")"
       },
       "observedCount": 18,
       "origin": "tool-output"
@@ -375,8 +387,8 @@
       "to": "state:1",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m1\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員1\""
       },
       "observedCount": 21,
       "origin": "tool-output"
@@ -387,7 +399,7 @@
       "to": "state:0",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 19,
       "origin": "tool-output"
@@ -398,8 +410,8 @@
       "to": "state:2",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m2\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員2\""
       },
       "observedCount": 5,
       "origin": "tool-output"
@@ -410,7 +422,7 @@
       "to": "state:3",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 7,
       "origin": "tool-output"
@@ -421,8 +433,8 @@
       "to": "state:2",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m1\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員1\""
       },
       "observedCount": 8,
       "origin": "tool-output"
@@ -433,7 +445,7 @@
       "to": "state:0",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 16,
       "origin": "tool-output"
@@ -444,8 +456,8 @@
       "to": "state:4",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m2\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員2\""
       },
       "observedCount": 22,
       "origin": "tool-output"
@@ -456,7 +468,7 @@
       "to": "state:0",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 21,
       "origin": "tool-output"
@@ -467,8 +479,8 @@
       "to": "state:3",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m2\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員2\""
       },
       "observedCount": 18,
       "origin": "tool-output"
@@ -479,8 +491,8 @@
       "to": "state:5",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m1\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員1\""
       },
       "observedCount": 14,
       "origin": "tool-output"
@@ -491,8 +503,8 @@
       "to": "state:6",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m2\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員2\""
       },
       "observedCount": 6,
       "origin": "tool-output"
@@ -503,7 +515,7 @@
       "to": "state:4",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 7,
       "origin": "tool-output"
@@ -514,8 +526,8 @@
       "to": "state:7",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m1\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員1\""
       },
       "observedCount": 4,
       "origin": "tool-output"
@@ -526,7 +538,7 @@
       "to": "state:1",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 4,
       "origin": "tool-output"
@@ -537,8 +549,8 @@
       "to": "state:8",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m2\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員2\""
       },
       "observedCount": 9,
       "origin": "tool-output"
@@ -549,7 +561,7 @@
       "to": "state:3",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 8,
       "origin": "tool-output"
@@ -560,8 +572,8 @@
       "to": "state:8",
       "action": "action:borrow",
       "args": {
-        "c": "\"c2\"",
-        "m": "\"m2\""
+        "c": "\"蔵書2\"",
+        "m": "\"会員2\""
       },
       "observedCount": 9,
       "origin": "tool-output"
@@ -572,7 +584,7 @@
       "to": "state:1",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 4,
       "origin": "tool-output"
@@ -583,8 +595,8 @@
       "to": "state:7",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m1\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員1\""
       },
       "observedCount": 5,
       "origin": "tool-output"
@@ -595,7 +607,7 @@
       "to": "state:5",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 4,
       "origin": "tool-output"
@@ -606,7 +618,7 @@
       "to": "state:0",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 12,
       "origin": "tool-output"
@@ -617,8 +629,8 @@
       "to": "state:6",
       "action": "action:borrow",
       "args": {
-        "c": "\"c1\"",
-        "m": "\"m1\""
+        "c": "\"蔵書1\"",
+        "m": "\"会員1\""
       },
       "observedCount": 6,
       "origin": "tool-output"
@@ -629,7 +641,7 @@
       "to": "state:5",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c2\""
+        "c": "\"蔵書2\""
       },
       "observedCount": 4,
       "origin": "tool-output"
@@ -640,7 +652,7 @@
       "to": "state:4",
       "action": "action:returnCopy",
       "args": {
-        "c": "\"c1\""
+        "c": "\"蔵書1\""
       },
       "observedCount": 7,
       "origin": "tool-output"

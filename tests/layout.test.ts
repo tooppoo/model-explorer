@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { edgePath } from "../src/client/graph/layout";
+import { columns, edgePath, layoutGraph } from "../src/client/graph/layout";
 
 describe("edgePath", () => {
   const pts = [
@@ -22,5 +22,21 @@ describe("edgePath", () => {
 
   it("draws a two-point edge straight even when curved", () => {
     expect(edgePath(pts.slice(0, 2), true)).toBe("M0,0 L30,90");
+  });
+});
+
+describe("node sizes", () => {
+  it("count wide (CJK) characters as two columns, so Japanese labels fit their boxes", () => {
+    expect(columns("abcd")).toBe(4);
+    expect(columns("蔵書1: 貸出中")).toBe(13);
+    expect(columns("ｶﾅ")).toBe(2);
+    const { nodes } = layoutGraph(
+      [
+        { id: "a", title: "abcdefgh", lines: [] },
+        { id: "b", title: "貸出中の蔵書です", lines: [] },
+      ],
+      [],
+    );
+    expect(nodes[1]!.width).toBeGreaterThan(nodes[0]!.width * 1.6);
   });
 });

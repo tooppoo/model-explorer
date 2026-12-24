@@ -1,7 +1,7 @@
 [
-  { "alloy": "sig:Member", "quint": "var:borrower", "label": "borrower values are members" },
-  { "alloy": "sig:Copy", "quint": "var:status", "label": "status is kept per copy" },
-  { "alloy": "sig:Loan", "quint": "var:borrower", "label": "an active loan is a borrower entry" },
-  { "alloy": "fact:NoDuplicateLoan", "quint": "var:borrower", "label": "a map holds at most one borrower per copy" },
-  { "alloy": "pred:available", "quint": "action:borrow", "label": "borrow requires an available copy" }
+  { "alloy": "sig:Member", "quint": "var:borrower", "label": "借り手の値は会員" },
+  { "alloy": "sig:Copy", "quint": "var:status", "label": "貸出状態は蔵書ごとに持つ" },
+  { "alloy": "sig:Loan", "quint": "var:borrower", "label": "進行中の貸出は借り手の 1 エントリ" },
+  { "alloy": "fact:NoDuplicateLoan", "quint": "var:borrower", "label": "Map は蔵書ごとに借り手を高々 1 人しか持たない" },
+  { "alloy": "pred:available", "quint": "action:borrow", "label": "借りるには貸出可能な蔵書が必要" }
 ]

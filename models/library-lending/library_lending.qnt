@@ -1,30 +1,39 @@
-// Library lending system: state-transition model.
+// 図書館の貸出：状態遷移モデル。
 module library_lending {
-  // Lending status of a physical copy.
+  /// @label 貸出状態
+  /// @label Available = 貸出可能
+  /// @label Loaned = 貸出中
+  /// 蔵書 1 冊ごとの貸出状態。
   type CopyStatus = Available | Loaned
 
   type MemberId = str
   type CopyId = str
 
-  // Registered members.
-  pure val MEMBERS: Set[MemberId] = Set("m1", "m2")
+  /// 登録済みの会員。
+  pure val MEMBERS: Set[MemberId] = Set("会員1", "会員2")
 
-  // Physical, lendable copies.
-  pure val COPIES: Set[CopyId] = Set("c1", "c2")
+  /// 貸し出せる蔵書（物理的な 1 冊）。
+  pure val COPIES: Set[CopyId] = Set("蔵書1", "蔵書2")
 
-  // Lending status of every copy.
+  /// @label 貸出状態
+  /// 蔵書ごとの貸出状態。
   var status: CopyId -> CopyStatus
 
-  // The member holding each loaned copy.
+  /// @label 借り手
+  /// 貸出中の蔵書を持っている会員。
   var borrower: CopyId -> MemberId
 
-  // Every copy starts available and nobody holds anything.
+  /// @label 初期化
+  /// すべての蔵書が貸出可能で、誰も何も借りていない。
   action init = all {
     status' = COPIES.mapBy(_ => Available),
     borrower' = Map(),
   }
 
-  // Member m borrows copy c, which must be available.
+  /// @label 借りる
+  /// @label m = 会員
+  /// @label c = 蔵書
+  /// 会員 m が貸出可能な蔵書 c を借りる。
   action borrow(m: MemberId, c: CopyId): bool = all {
     m.in(MEMBERS),
     c.in(COPIES),
@@ -33,7 +42,9 @@ module library_lending {
     borrower' = borrower.put(c, m),
   }
 
-  // The holder of copy c returns it.
+  /// @label 返す
+  /// @label c = 蔵書
+  /// 蔵書 c を借りている会員が返却する。
   action returnCopy(c: CopyId): bool = all {
     c.in(COPIES),
     status.get(c) == Loaned,
@@ -41,6 +52,8 @@ module library_lending {
     borrower' = borrower.keys().exclude(Set(c)).mapBy(k => borrower.get(k)),
   }
 
+  /// @label 1 ステップ
+  /// いずれかの会員と蔵書について、借りるか返すかを 1 回行う。
   action step = any {
     nondet m = MEMBERS.oneOf()
     nondet c = COPIES.oneOf()
@@ -49,17 +62,20 @@ module library_lending {
     returnCopy(c),
   }
 
-  // Every loaned copy has a recorded borrower.
+  /// @label 貸出中なら借り手がいる
+  /// 貸出中の蔵書には、必ず借り手が記録されている。
   val loanedHasBorrower = COPIES.forall(c =>
     status.get(c) == Loaned implies borrower.keys().contains(c)
   )
 
-  // Only loaned copies have a recorded borrower.
+  /// @label 借り手は貸出中の蔵書だけ
+  /// 借り手が記録されているのは、貸出中の蔵書だけ。
   val borrowerOnlyForLoaned = borrower.keys().forall(c =>
     c.in(COPIES) and status.get(c) == Loaned
   )
 
-  // Every borrower is a registered member.
+  /// @label 借り手は会員
+  /// 借り手は必ず登録済みの会員。
   val borrowerIsMember = borrower.keys().forall(c =>
     borrower.get(c).in(MEMBERS)
   )

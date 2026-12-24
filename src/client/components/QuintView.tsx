@@ -2,7 +2,7 @@ import { createMemo, Show } from "solid-js";
 import type { QuintViewData } from "../../shared/contract";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import type { GraphEdge, GraphNode } from "../graph/layout";
-import { quintHighlight, transitionLabel, type Explorer } from "../state/explorer";
+import { quintHighlight, shown, transitionLabel, type Explorer } from "../state/explorer";
 import { InvariantCheck, QuintDetail } from "./DetailPane";
 import { ListSection } from "./ListSection";
 import { Splitter } from "./Splitter";
@@ -29,20 +29,20 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
   return (
     <div class="view">
       <nav class="sidebar" aria-label={t.lists.quintNav}>
-        <ListSection title={t.lists.variables} items={props.data.variables} selected={selected()} onSelect={select} label={(v) => v.name} />
+        <ListSection title={t.lists.variables} items={props.data.variables} selected={selected()} onSelect={select} label={(v) => shown(v)} />
         <ListSection
           title={t.lists.actions}
           items={props.data.actions}
           selected={selected()}
           onSelect={select}
-          label={(a) => (a.role === "action" ? a.name : `${a.name} (${a.role})`)}
+          label={(a) => (a.role === "action" ? shown(a) : `${shown(a)} (${a.role})`)}
         />
         <ListSection
           title={t.lists.invariants}
           items={props.data.invariants}
           selected={selected()}
           onSelect={select}
-          label={(i) => i.name}
+          label={(i) => shown(i)}
           extra={(i) => <InvariantCheck check={i.check} />}
         />
         <ListSection title={t.lists.states} items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />

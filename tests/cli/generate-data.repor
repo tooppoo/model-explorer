@@ -75,6 +75,35 @@ case "an unsupported Alloy construct stops generation with its source location" 
   }
 }
 
+case "an @label naming no variant stops generation at its line" {
+  $ rm -r models/library-lending
+  write <"models/labels/model.json"> ```
+    {"id": "labels", "title": "Labels", "description": "", "alloy": {"source": "m.als"},
+     "quint": {"source": "m.qnt", "init": "init", "step": "step", "invariants": [],
+               "simulation": {"seed": "0x1", "maxSamples": 1, "maxSteps": 1}}}
+    ```
+  write <"models/labels/m.als"> "sig A {}\nrun {} for 1\n"
+  write <"models/labels/m.qnt"> ```
+    module m {
+      /// @label Lent = 貸出中
+      type S = Free | Loaned
+      var s: S
+      action init = s' = Free
+      action step = s' = Loaned
+    }
+    ```
+  $ python3 scripts/generate_data.py
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[MODEL_INVALID_LABEL] (models/labels/m.qnt:2)"
+    stderr text contains "`Lent` is not a variant or parameter of this declaration (known: Free, Loaned)."
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
 case "generating into an empty project reproduces the committed data" {
   $ python3 scripts/generate_data.py
   assert {

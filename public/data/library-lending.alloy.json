@@ -2,12 +2,12 @@
   "contractVersion": "0.1.0",
   "modelId": "library-lending",
   "kind": "alloy",
-  "title": "Library lending",
+  "title": "図書館の貸出",
   "source": {
     "path": "models/library-lending/library_lending.als",
     "moduleName": "library_lending",
-    "sha256": "10977894cacc85c97d95dac404200689d31d7c5a54707a41db998e8919193420",
-    "content": "module library_lending\n\n// Library lending system: structural model.\n\n// A registered library member who may borrow copies.\nsig Member {}\n\n// A bibliographic title. Several physical copies may share one book.\nsig Book {}\n\n// A physical, lendable copy of a book.\nsig Copy {\n  book: one Book\n}\n\n// An active loan: one member currently holds one copy.\nsig Loan {\n  member: one Member,\n  copy: one Copy\n}\n\n// The same copy is never lent out twice at the same time.\nfact NoDuplicateLoan {\n  all c: Copy | lone l: Loan | l.copy = c\n}\n\n// A copy is available when no active loan refers to it.\npred available[c: Copy] {\n  no l: Loan | l.copy = c\n}\n\n// Member m currently holds copy c.\npred holds[m: Member, c: Copy] {\n  some l: Loan | l.member = m and l.copy = c\n}\n\n// Two distinct loans never refer to the same copy.\nassert NoDoubleLending {\n  all disj l1, l2: Loan | l1.copy != l2.copy\n}\n\n// Expected to fail (`expect 1` below): the model sets no borrowing limit\n// per member, so Alloy reports a counterexample.\nassert AtMostOneCopyPerMember {\n  all m: Member | lone l: Loan | l.member = m\n}\n\nrun available for 3 expect 1\nrun holds for 3 expect 1\ncheck NoDoubleLending for 4 expect 0\ncheck AtMostOneCopyPerMember for 3 expect 1\n"
+    "sha256": "322b7aba1c00d627738e6515a5490922db8f515fcc9a0a1d2d7b36278d667952",
+    "content": "module library_lending\n\n// 図書館の貸出：構造モデル。\n\n// @label 会員\n// 蔵書を借りられる、登録済みの図書館会員。\nsig Member {}\n\n// @label 書誌\n// 本のタイトル。1 つの書誌に複数の蔵書がありうる。\nsig Book {}\n\n// @label 蔵書\n// 貸し出せる、物理的な 1 冊。\nsig Copy {\n  // @label 書誌\n  // この蔵書が属する書誌。\n  book: one Book\n}\n\n// @label 貸出\n// 進行中の貸出：1 人の会員が 1 冊の蔵書を持っている。\nsig Loan {\n  // @label 借り手\n  member: one Member,\n  // @label 貸出中の蔵書\n  copy: one Copy\n}\n\n// @label 同じ蔵書の二重貸出はない\n// 同じ蔵書が同時に 2 回貸し出されることはない。\nfact NoDuplicateLoan {\n  all c: Copy | lone l: Loan | l.copy = c\n}\n\n// @label 貸出可能\n// どの貸出も参照していない蔵書は貸出可能。\npred available[c: Copy] {\n  no l: Loan | l.copy = c\n}\n\n// @label 借りている\n// 会員 m が蔵書 c を今借りている。\npred holds[m: Member, c: Copy] {\n  some l: Loan | l.member = m and l.copy = c\n}\n\n// @label 二重貸出がない\n// 異なる 2 つの貸出が同じ蔵書を参照することはない。\nassert NoDoubleLending {\n  all disj l1, l2: Loan | l1.copy != l2.copy\n}\n\n// @label 会員 1 人につき 1 冊まで\n// 成り立たないことが想定どおり（下の `expect 1`）。会員ごとの貸出上限を\n// モデル化していないので、Alloy は反例を報告する。\nassert AtMostOneCopyPerMember {\n  all m: Member | lone l: Loan | l.member = m\n}\n\n// @label 貸出可能な蔵書がある\nrun available for 3 expect 1\n\n// @label 蔵書を借りている会員がいる\nrun holds for 3 expect 1\n\n// @label 二重貸出がないことを確認\ncheck NoDoubleLending for 4 expect 0\n\n// @label 1 人 1 冊までを確認（反例が出る想定）\ncheck AtMostOneCopyPerMember for 3 expect 1\n"
   },
   "generation": {
     "generator": "scripts/generate_data.py",
@@ -43,7 +43,7 @@
       },
       {
         "id": "descriptions-from-comments",
-        "text": "Descriptions are the comment lines directly above each declaration."
+        "text": "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."
       },
       {
         "id": "alloy.references-lexical",
@@ -60,7 +60,7 @@
       "localId": "sig:Member",
       "targetView": "quint",
       "targetId": "var:borrower",
-      "label": "borrower values are members",
+      "label": "借り手の値は会員",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -68,7 +68,7 @@
       "localId": "sig:Copy",
       "targetView": "quint",
       "targetId": "var:status",
-      "label": "status is kept per copy",
+      "label": "貸出状態は蔵書ごとに持つ",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -76,7 +76,7 @@
       "localId": "sig:Loan",
       "targetView": "quint",
       "targetId": "var:borrower",
-      "label": "an active loan is a borrower entry",
+      "label": "進行中の貸出は借り手の 1 エントリ",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -84,7 +84,7 @@
       "localId": "fact:NoDuplicateLoan",
       "targetView": "quint",
       "targetId": "var:borrower",
-      "label": "a map holds at most one borrower per copy",
+      "label": "Map は蔵書ごとに借り手を高々 1 人しか持たない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -92,7 +92,7 @@
       "localId": "pred:available",
       "targetView": "quint",
       "targetId": "action:borrow",
-      "label": "borrow requires an available copy",
+      "label": "借りるには貸出可能な蔵書が必要",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     }
@@ -101,52 +101,56 @@
     {
       "id": "sig:Member",
       "name": "Member",
+      "displayName": "会員",
       "abstract": false,
       "multiplicity": "set",
       "parent": null,
-      "description": "A registered library member who may borrow copies.",
+      "description": "蔵書を借りられる、登録済みの図書館会員。",
       "span": {
-        "startLine": 6,
-        "endLine": 6
+        "startLine": 7,
+        "endLine": 7
       },
       "origin": "builtin-extractor"
     },
     {
       "id": "sig:Book",
       "name": "Book",
+      "displayName": "書誌",
       "abstract": false,
       "multiplicity": "set",
       "parent": null,
-      "description": "A bibliographic title. Several physical copies may share one book.",
+      "description": "本のタイトル。1 つの書誌に複数の蔵書がありうる。",
       "span": {
-        "startLine": 9,
-        "endLine": 9
+        "startLine": 11,
+        "endLine": 11
       },
       "origin": "builtin-extractor"
     },
     {
       "id": "sig:Copy",
       "name": "Copy",
+      "displayName": "蔵書",
       "abstract": false,
       "multiplicity": "set",
       "parent": null,
-      "description": "A physical, lendable copy of a book.",
+      "description": "貸し出せる、物理的な 1 冊。",
       "span": {
-        "startLine": 12,
-        "endLine": 14
+        "startLine": 15,
+        "endLine": 19
       },
       "origin": "builtin-extractor"
     },
     {
       "id": "sig:Loan",
       "name": "Loan",
+      "displayName": "貸出",
       "abstract": false,
       "multiplicity": "set",
       "parent": null,
-      "description": "An active loan: one member currently holds one copy.",
+      "description": "進行中の貸出：1 人の会員が 1 冊の蔵書を持っている。",
       "span": {
-        "startLine": 17,
-        "endLine": 20
+        "startLine": 23,
+        "endLine": 28
       },
       "origin": "builtin-extractor"
     }
@@ -155,12 +159,13 @@
     {
       "id": "field:Copy.book",
       "name": "book",
+      "displayName": "書誌",
       "from": "sig:Copy",
       "multiplicity": "one",
-      "description": null,
+      "description": "この蔵書が属する書誌。",
       "span": {
-        "startLine": 13,
-        "endLine": 13
+        "startLine": 18,
+        "endLine": 18
       },
       "origin": "builtin-extractor",
       "to": "sig:Book"
@@ -168,12 +173,13 @@
     {
       "id": "field:Loan.member",
       "name": "member",
+      "displayName": "借り手",
       "from": "sig:Loan",
       "multiplicity": "one",
       "description": null,
       "span": {
-        "startLine": 18,
-        "endLine": 18
+        "startLine": 25,
+        "endLine": 25
       },
       "origin": "builtin-extractor",
       "to": "sig:Member"
@@ -181,12 +187,13 @@
     {
       "id": "field:Loan.copy",
       "name": "copy",
+      "displayName": "貸出中の蔵書",
       "from": "sig:Loan",
       "multiplicity": "one",
       "description": null,
       "span": {
-        "startLine": 19,
-        "endLine": 19
+        "startLine": 27,
+        "endLine": 27
       },
       "origin": "builtin-extractor",
       "to": "sig:Copy"
@@ -197,10 +204,11 @@
       "id": "fact:NoDuplicateLoan",
       "kind": "fact",
       "name": "NoDuplicateLoan",
-      "description": "The same copy is never lent out twice at the same time.",
+      "displayName": "同じ蔵書の二重貸出はない",
+      "description": "同じ蔵書が同時に 2 回貸し出されることはない。",
       "span": {
-        "startLine": 23,
-        "endLine": 25
+        "startLine": 32,
+        "endLine": 34
       },
       "origin": "builtin-extractor",
       "references": [
@@ -213,10 +221,11 @@
       "id": "pred:available",
       "kind": "pred",
       "name": "available",
-      "description": "A copy is available when no active loan refers to it.",
+      "displayName": "貸出可能",
+      "description": "どの貸出も参照していない蔵書は貸出可能。",
       "span": {
-        "startLine": 28,
-        "endLine": 30
+        "startLine": 38,
+        "endLine": 40
       },
       "origin": "builtin-extractor",
       "references": [
@@ -229,10 +238,11 @@
       "id": "pred:holds",
       "kind": "pred",
       "name": "holds",
-      "description": "Member m currently holds copy c.",
+      "displayName": "借りている",
+      "description": "会員 m が蔵書 c を今借りている。",
       "span": {
-        "startLine": 33,
-        "endLine": 35
+        "startLine": 44,
+        "endLine": 46
       },
       "origin": "builtin-extractor",
       "references": [
@@ -247,10 +257,11 @@
       "id": "assert:NoDoubleLending",
       "kind": "assert",
       "name": "NoDoubleLending",
-      "description": "Two distinct loans never refer to the same copy.",
+      "displayName": "二重貸出がない",
+      "description": "異なる 2 つの貸出が同じ蔵書を参照することはない。",
       "span": {
-        "startLine": 38,
-        "endLine": 40
+        "startLine": 50,
+        "endLine": 52
       },
       "origin": "builtin-extractor",
       "references": [
@@ -262,10 +273,11 @@
       "id": "assert:AtMostOneCopyPerMember",
       "kind": "assert",
       "name": "AtMostOneCopyPerMember",
-      "description": "Expected to fail (`expect 1` below): the model sets no borrowing limit per member, so Alloy reports a counterexample.",
+      "displayName": "会員 1 人につき 1 冊まで",
+      "description": "成り立たないことが想定どおり（下の `expect 1`）。会員ごとの貸出上限を モデル化していないので、Alloy は反例を報告する。",
       "span": {
-        "startLine": 44,
-        "endLine": 46
+        "startLine": 57,
+        "endLine": 59
       },
       "origin": "builtin-extractor",
       "references": [
@@ -280,11 +292,12 @@
       "id": "cmd:0",
       "kind": "run",
       "name": "available",
+      "displayName": "貸出可能な蔵書がある",
       "target": "pred:available",
       "source": "run available for 3",
       "span": {
-        "startLine": 48,
-        "endLine": 48
+        "startLine": 62,
+        "endLine": 62
       },
       "scope": [
         "default 3"
@@ -307,11 +320,12 @@
       "id": "cmd:1",
       "kind": "run",
       "name": "holds",
+      "displayName": "蔵書を借りている会員がいる",
       "target": "pred:holds",
       "source": "run holds for 3",
       "span": {
-        "startLine": 49,
-        "endLine": 49
+        "startLine": 65,
+        "endLine": 65
       },
       "scope": [
         "default 3"
@@ -347,11 +361,12 @@
       "id": "cmd:2",
       "kind": "check",
       "name": "NoDoubleLending",
+      "displayName": "二重貸出がないことを確認",
       "target": "assert:NoDoubleLending",
       "source": "check NoDoubleLending for 4",
       "span": {
-        "startLine": 50,
-        "endLine": 50
+        "startLine": 68,
+        "endLine": 68
       },
       "scope": [
         "default 4"
@@ -365,11 +380,12 @@
       "id": "cmd:3",
       "kind": "check",
       "name": "AtMostOneCopyPerMember",
+      "displayName": "1 人 1 冊までを確認（反例が出る想定）",
       "target": "assert:AtMostOneCopyPerMember",
       "source": "check AtMostOneCopyPerMember for 3",
       "span": {
-        "startLine": 51,
-        "endLine": 51
+        "startLine": 71,
+        "endLine": 71
       },
       "scope": [
         "default 3"

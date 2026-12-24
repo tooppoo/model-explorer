@@ -12,21 +12,21 @@ test("browsing both views emits no Solid diagnostics or errors", async ({ page }
   await page.goto("/");
   const detail = page.getByRole("complementary", { name: "Details" });
   await page.locator('g.node[data-id="sig:Copy"]').click();
-  await detail.getByRole("button", { name: "Loan.copy: one Copy" }).click();
+  await detail.getByRole("button", { name: "貸出.貸出中の蔵書: one 蔵書" }).click();
   await page.getByRole("button", { name: "← Back" }).click();
   await page.getByRole("button", { name: "Forward →" }).click();
   await page.goBack();
   await page.getByRole("separator", { name: "Resize the detail pane" }).focus();
   await page.keyboard.press("ArrowLeft");
-  await page.getByRole("navigation", { name: "Alloy elements" }).getByRole("button", { name: "check AtMostOneCopyPerMember for 3" }).click();
+  await page.getByRole("navigation", { name: "Alloy elements" }).getByRole("button", { name: "1 人 1 冊までを確認（反例が出る想定）" }).click();
   await detail.getByRole("button", { name: "Show whole file" }).click();
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
   await page.locator("g.node").first().click();
-  await detail.getByRole("button", { name: /^borrow / }).first().click();
-  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: "borrow", exact: true }).click();
+  await detail.getByRole("button", { name: /^借りる / }).first().click();
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: "借りる", exact: true }).click();
   await detail.getByRole("button", { name: "alloy: pred:available" }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect(detail.getByRole("heading", { name: "available" })).toBeVisible();
+  await expect(detail.getByRole("heading", { name: "貸出可能", exact: true })).toBeVisible();
 
   expect(messages).toEqual([]);
 });

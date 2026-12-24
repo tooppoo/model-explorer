@@ -1,6 +1,6 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { t } from "../i18n";
-import { edgePath, layoutGraph, type GraphEdge, type GraphNode, type Point } from "./layout";
+import { edgePath, layoutGraph, type GraphEdge, type GraphNode, type Layout, type Point } from "./layout";
 
 interface Props {
   nodes: GraphNode[];
@@ -32,6 +32,7 @@ const labelPosition = (e: { points: Point[]; labelAt: Point }) => {
 };
 
 const MIN_FIT = 0.75;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function GraphCanvas(props: Props) {
   let svg: SVGSVGElement | undefined;
@@ -39,19 +40,40 @@ export function GraphCanvas(props: Props) {
   const [view, setView] = createSignal<View>({ x: 0, y: 0, k: 1 });
   const [drag, setDrag] = createSignal<{ px: number; py: number; moved: boolean } | null>(null);
 
-  const fit = (layout: { width: number; height: number }) => {
+  const fit = (layout: Layout) => {
     if (!svg) return;
     const { width, height } = layout;
     const box = svg.getBoundingClientRect();
     if (!width || !height || !box.width) return;
-    // Never shrink below MIN_FIT so text stays readable; an oversized graph starts at its top-left and pans.
+    // Never shrink below MIN_FIT so text stays readable. An oversized graph starts at its top and pans;
+    // horizontally it is centred on the root nodes (e.g. initial states), or else starts at its left edge.
     const k = Math.max(MIN_FIT, Math.min(box.width / width, box.height / height, 1.5));
-    setView({ k, x: Math.max(0, (box.width - width * k) / 2), y: Math.max(0, (box.height - height * k) / 2) });
+    const rootXs = layout.nodes.filter((n) => props.roots?.includes(n.id)).map((n) => n.x);
+    const overflowX = width * k > box.width;
+    const x = !overflowX
+      ? (box.width - width * k) / 2
+      : rootXs.length
+        ? clamp(box.width / 2 - (rootXs.reduce((a, b) => a + b, 0) / rootXs.length) * k, box.width - width * k, 0)
+        : 0;
+    setView({ k, x, y: Math.max(0, (box.height - height * k) / 2) });
   };
   // Refit whenever the layout changes; apply runs after the DOM is updated.
   createEffect(
     () => placed(),
     (layout) => fit(layout),
+  );
+  // Bring a node selected elsewhere (a list, a link, the URL) into view when it lies outside the canvas.
+  createEffect(
+    () => placed().nodes.find((n) => n.id === props.selectedId),
+    (n) => {
+      if (!n || !svg) return;
+      const box = svg.getBoundingClientRect();
+      const v = untrack(view);
+      const left = v.x + (n.x - n.width / 2) * v.k;
+      const top = v.y + (n.y - n.height / 2) * v.k;
+      const inside = left >= 0 && top >= 0 && left + n.width * v.k <= box.width && top + n.height * v.k <= box.height;
+      if (!inside) setView({ ...v, x: box.width / 2 - n.x * v.k, y: box.height / 2 - n.y * v.k });
+    },
   );
 
   const zoomBy = (factor: number, cx?: number, cy?: number) => {

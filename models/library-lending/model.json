@@ -1,7 +1,7 @@
 {
   "id": "library-lending",
-  "title": "Library lending",
-  "description": "Members borrow and return physical copies of books. The same copy is never lent twice at once.",
+  "title": "図書館の貸出",
+  "description": "会員が蔵書を借りて返す。同じ蔵書が同時に 2 回貸し出されることはない。",
   "alloy": {
     "source": "library_lending.als"
   },

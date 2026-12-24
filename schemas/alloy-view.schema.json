@@ -195,6 +195,7 @@
         "required": [
           "id",
           "name",
+          "displayName",
           "abstract",
           "multiplicity",
           "parent",
@@ -209,6 +210,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "abstract": {
@@ -272,6 +280,7 @@
         "required": [
           "id",
           "name",
+          "displayName",
           "from",
           "to",
           "multiplicity",
@@ -286,6 +295,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "from": {
@@ -348,6 +364,7 @@
           "id",
           "kind",
           "name",
+          "displayName",
           "description",
           "span",
           "references",
@@ -367,6 +384,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "description": {
@@ -421,6 +445,7 @@
           "id",
           "kind",
           "name",
+          "displayName",
           "target",
           "source",
           "span",
@@ -443,6 +468,13 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1
           },
           "target": {

@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
+  alloyAtom,
+  alloyAtomField,
   alloyHighlight,
+  identifierBeside,
+  parameterName,
+  shown,
+  transitionLabel,
   createExplorer,
   expectationMet,
   locationHash,
@@ -56,10 +62,33 @@ describe("highlighting", () => {
   });
 });
 
+describe("display names", () => {
+  it("shows the @label name and keeps the identifier beside it", () => {
+    const status = quint.variables.find((v) => v.id === "var:status")!;
+    expect([shown(status), identifierBeside(status)]).toEqual(["貸出状態", "status"]);
+    expect([shown({ name: "x", displayName: null }), identifierBeside({ name: "x", displayName: null })]).toEqual(["x", undefined]);
+  });
+
+  it("names transitions by the action's and parameters' display names", () => {
+    const borrow = quint.transitions.find((x) => x.action === "action:borrow")!;
+    expect(transitionLabel(quint, borrow)).toMatch(/^借りる 蔵書="蔵書\d" 会員="会員\d"$/);
+    expect(parameterName(quint, "action:borrow", "m")).toBe("会員");
+    expect(parameterName(quint, "action:borrow", "zz")).toBe("zz");
+  });
+
+  it("shows Alloy atoms and their fields by display name, keeping the atom number", () => {
+    expect(alloyAtom(alloy, "Copy$0")).toBe("蔵書$0");
+    expect(alloyAtom(alloy, "Unknown$2")).toBe("Unknown$2");
+    expect(alloyAtom(alloy, "Copy")).toBe("Copy");
+    expect(alloyAtomField(alloy, "Loan$1", "copy")).toBe("貸出中の蔵書");
+    expect(alloyAtomField(alloy, "Loan$1", "nothing")).toBe("nothing");
+  });
+});
+
 describe("state naming and sources", () => {
   it("names states by their generated label and falls back to the id", () => {
     const initial = quint.states.find((s) => s.initial)!;
-    expect(stateLabel(quint, initial.id)).toBe("c1: Available · c2: Available");
+    expect(stateLabel(quint, initial.id)).toBe("蔵書1: 貸出可能 · 蔵書2: 貸出可能");
     expect(stateLabel(quint, "state:999")).toBe("state:999");
   });
 

@@ -3,6 +3,11 @@ import type { JSX } from "@solidjs/web";
 import type { AlloyViewData, Correspondence, QuintViewData, Span, ViewKind } from "../../shared/contract";
 import { statementText, t } from "../i18n";
 import {
+  alloyAtom,
+  alloyAtomField,
+  identifierBeside,
+  parameterName,
+  shown,
   expectationMet,
   indexAlloy,
   stateLabel,
@@ -111,11 +116,14 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
   );
 }
 
-function Header(props: { kind: string; name: string; origin: OriginKind; children?: JSX.Element }) {
+function Header(props: { kind: string; name: string; identifier?: string; origin: OriginKind; children?: JSX.Element }) {
   return (
     <header class="detail-header">
       <span class="kind">{props.kind}</span>
       <h2>{props.name}</h2>
+      <Show when={props.identifier}>
+        {(id) => <code class="identifier" title={t.detail.identifierTitle}>{id()}</code>}
+      </Show>
       <div class="badges">
         <Origin origin={props.origin} />
         {props.children}
@@ -165,10 +173,13 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
   };
   const ref = (id: string, label?: string) => (
     <Ref explorer={props.explorer} view="alloy" id={id} known={index().has(id)}>
-      {label ?? index().get(id)?.item.name ?? id}
+      {label ?? name(id)}
     </Ref>
   );
-  const name = (id: string) => index().get(id)?.item.name ?? id;
+  const name = (id: string) => {
+    const item = index().get(id)?.item;
+    return item ? shown(item) : id;
+  };
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
     <Correspondences explorer={props.explorer} items={props.data.correspondences.filter((c) => c.localId === id)} targetIds={props.quintIds} />
@@ -183,7 +194,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("signature")}>
         {(s) => (
           <article>
-            <Header kind={t.detail.kind.signature} name={s().name} origin={s().origin}>
+            <Header kind={t.detail.kind.signature} name={shown(s())} identifier={identifierBeside(s())} origin={s().origin}>
               <Show when={s().abstract}><Badge tone="info">{t.graph.tagAbstract}</Badge></Show>
               <Badge tone="info" title={t.detail.sigMultiplicityTitle}>{s().multiplicity}</Badge>
             </Header>
@@ -194,13 +205,13 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
             <h3>{t.detail.relations}</h3>
             <ul class="refs">
               <For each={props.data.relations.filter((r) => r.from === s().id || r.to === s().id)} fallback={<li class="muted">{t.detail.none}</li>}>
-                {(r) => <li>{ref(r.id, `${name(r.from)}.${r.name}: ${r.multiplicity} ${name(r.to)}`)}</li>}
+                {(r) => <li>{ref(r.id, `${name(r.from)}.${shown(r)}: ${r.multiplicity} ${name(r.to)}`)}</li>}
               </For>
             </ul>
             <h3>{t.detail.mentionedIn}</h3>
             <ul class="refs">
               <For each={props.data.paragraphs.filter((p) => p.references.includes(s().id))} fallback={<li class="muted">{t.detail.none}</li>}>
-                {(p) => <li>{ref(p.id, `${p.kind} ${p.name}`)}</li>}
+                {(p) => <li>{ref(p.id, `${p.kind} ${shown(p)}`)}</li>}
               </For>
             </ul>
             {corr(s().id)}
@@ -211,7 +222,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("relation")}>
         {(r) => (
           <article>
-            <Header kind={t.detail.kind.relation} name={`${name(r().from)}.${r().name}`} origin={r().origin}>
+            <Header kind={t.detail.kind.relation} name={`${name(r().from)}.${shown(r())}`} identifier={identifierBeside(r())} origin={r().origin}>
               <Badge tone="info" title={t.detail.fieldMultiplicityTitle}>{r().multiplicity}</Badge>
             </Header>
             <Show when={r().description}><p>{r().description}</p></Show>
@@ -223,7 +234,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
             <h3>{t.detail.mentionedIn}</h3>
             <ul class="refs">
               <For each={props.data.paragraphs.filter((p) => p.references.includes(r().id))} fallback={<li class="muted">{t.detail.none}</li>}>
-                {(p) => <li>{ref(p.id, `${p.kind} ${p.name}`)}</li>}
+                {(p) => <li>{ref(p.id, `${p.kind} ${shown(p)}`)}</li>}
               </For>
             </ul>
             {corr(r().id)}
@@ -234,7 +245,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("paragraph")}>
         {(p) => (
           <article>
-            <Header kind={p().kind} name={p().name} origin={p().origin} />
+            <Header kind={p().kind} name={shown(p())} identifier={identifierBeside(p())} origin={p().origin} />
             <Show when={p().description}><p>{p().description}</p></Show>
             <h3>{t.detail.mentions} <span class="muted" title={t.detail.lexicalTitle}>{t.detail.lexical}</span></h3>
             <ul class="refs">
@@ -246,7 +257,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
                 each={props.data.commands.filter((c) => c.target === p().id)}
                 fallback={<li class="muted">{p().kind === "fact" ? t.detail.factCommands : t.detail.noCommand}</li>}
               >
-                {(c) => <li>{ref(c.id, c.source)} <AlloyOutcome outcome={c.outcome} scope={c.scope} /> <AlloyExpectation command={c} /></li>}
+                {(c) => <li>{ref(c.id, c.displayName ?? c.source)} <AlloyOutcome outcome={c.outcome} scope={c.scope} /> <AlloyExpectation command={c} /></li>}
               </For>
             </ul>
             {corr(p().id)}
@@ -257,7 +268,7 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
       <Match when={as("command")}>
         {(c) => (
           <article>
-            <Header kind={t.detail.kind.command(c().kind)} name={c().source} origin={c().origin}>
+            <Header kind={t.detail.kind.command(c().kind)} name={c().displayName ?? c().source} identifier={c().displayName ? c().source : undefined} origin={c().origin}>
               <AlloyOutcome outcome={c().outcome} scope={c().scope} />
               <AlloyExpectation command={c()} />
             </Header>
@@ -278,8 +289,8 @@ export function AlloyDetail(props: { data: AlloyViewData; quintIds: ReadonlySet<
                       <For each={Object.entries(inst()).flatMap(([atom, fields]) => Object.entries(fields).map(([f, tuples]) => ({ atom, f, tuples })))}>
                         {(row) => (
                           <tr>
-                            <td>{row.atom}.{row.f}</td>
-                            <td>{row.tuples.map((t) => t.join(" → ")).join(", ")}</td>
+                            <td>{alloyAtom(props.data, row.atom)}.{alloyAtomField(props.data, row.atom, row.f)}</td>
+                            <td>{row.tuples.map((tuple) => tuple.map((a) => alloyAtom(props.data, a)).join(" → ")).join(", ")}</td>
                           </tr>
                         )}
                       </For>
@@ -327,7 +338,14 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
       {label ?? id}
     </Ref>
   );
-  const actionName = (id: string) => props.data.actions.find((a) => a.id === id)?.name ?? id;
+  const actionName = (id: string) => {
+    const a = props.data.actions.find((x) => x.id === id);
+    return a ? shown(a) : id;
+  };
+  const variableName = (name: string) => {
+    const v = props.data.variables.find((x) => x.name === name);
+    return v ? shown(v) : name;
+  };
   const stateName = (id: string) => stateLabel(props.data, id);
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
@@ -346,7 +364,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
       <Match when={as("variable")}>
         {(v) => (
           <article>
-            <Header kind={t.detail.kind.variable} name={v().name} origin={v().origin} />
+            <Header kind={t.detail.kind.variable} name={shown(v())} identifier={identifierBeside(v())} origin={v().origin} />
             <Show when={v().description}><p>{v().description}</p></Show>
             <dl><Field label={t.detail.field.type}><code>{v().type}</code></Field></dl>
             {corr(v().id)}
@@ -359,11 +377,11 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
           const transitions = () => props.data.transitions.filter((x) => x.action === a().id);
           return (
             <article>
-              <Header kind={a().role === "action" ? t.detail.kind.action : t.detail.kind.roleAction(a().role)} name={a().name} origin={a().origin} />
+              <Header kind={a().role === "action" ? t.detail.kind.action : t.detail.kind.roleAction(a().role)} name={shown(a())} identifier={identifierBeside(a())} origin={a().origin} />
               <Show when={a().description}><p>{a().description}</p></Show>
               <dl>
                 <Field label={t.detail.field.parameters}>
-                  {a().params.length ? a().params.map((p) => `${p.name}: ${p.type}`).join(", ") : <span class="muted">{t.detail.none}</span>}
+                  {a().params.length ? a().params.map((p) => `${p.displayName ? `${p.displayName} (${p.name})` : p.name}: ${p.type}`).join(", ") : <span class="muted">{t.detail.none}</span>}
                 </Field>
               </dl>
               <Show when={a().guards.length}>
@@ -391,7 +409,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
       <Match when={as("invariant")}>
         {(inv) => (
           <article>
-            <Header kind={t.detail.kind.invariant} name={inv().name} origin={inv().origin}>
+            <Header kind={t.detail.kind.invariant} name={shown(inv())} identifier={identifierBeside(inv())} origin={inv().origin}>
               <InvariantCheck check={inv().check} />
             </Header>
             <Show when={inv().description}><p>{inv().description}</p></Show>
@@ -411,7 +429,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               </Header>
               <dl>
                 <For each={Object.entries(s().values)}>
-                  {([k, v]) => <Field label={k}><Ref explorer={props.explorer} view="quint" id={`var:${k}`} known={index().has(`var:${k}`)}><code>{v}</code></Ref></Field>}
+                  {([k, v]) => <Field label={variableName(k)}><Ref explorer={props.explorer} view="quint" id={`var:${k}`} known={index().has(`var:${k}`)}><code>{v}</code></Ref></Field>}
                 </For>
               </dl>
               <h3>{t.detail.nextStates}</h3>
@@ -432,7 +450,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 <For each={activity().notObserved}>
                   {(a) => (
                     <li>
-                      {ref(a.id, a.name)}{" "}
+                      {ref(a.id, shown(a))}{" "}
                       <Badge tone="unknown" title={t.detail.notObservedTitle}>
                         {t.detail.notObserved}
                       </Badge>
@@ -462,7 +480,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               <Field label={t.detail.field.to}>{ref(tr().to, stateName(tr().to))}</Field>
               <Field label={t.detail.field.action}>{ref(tr().action, actionName(tr().action))}</Field>
               <Field label={t.detail.field.picks}>
-                {Object.entries(tr().args).map(([k, v]) => `${k} = ${v}`).join(", ") || <span class="muted">{t.detail.none}</span>}
+                {Object.entries(tr().args).map(([k, v]) => `${parameterName(props.data, tr().action, k)} = ${v}`).join(", ") || <span class="muted">{t.detail.none}</span>}
               </Field>
             </dl>
             <Show when={props.data.actions.find((a) => a.id === tr().action)}>{(a) => <>{source(a().span)}</>}</Show>

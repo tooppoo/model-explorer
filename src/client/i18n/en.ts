@@ -63,6 +63,7 @@ export const en = {
   detail: {
     pane: "Details",
     resize: "Resize the detail pane",
+    identifierTitle: "Identifier in the model source",
     none: "none",
     missing: (id: string) => `⚠ missing: ${id}`,
     missingTitle: "Referenced element is not in the data",

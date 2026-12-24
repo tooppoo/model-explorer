@@ -81,6 +81,66 @@ class AlloyExtractorTest(unittest.TestCase):
                 self.assertEqual((ctx.exception.path, ctx.exception.line), ("m.als", line))
 
 
+class DocCommentTest(unittest.TestCase):
+    def doc(self, src: str, line: int, markers=("///", "//"), members=()):
+        return g.doc_above(src.splitlines(), line, markers, "m.qnt", members)
+
+    def test_label_lines_name_the_declaration_and_its_members(self):
+        src = (
+            "/// @label 貸出状態\n"
+            "/// 本の貸出状態。\n"
+            "/// @label Available = 貸出可能\n"
+            "// @label Loaned = 貸出中\n"
+            "type CopyStatus = Available | Loaned\n"
+        )
+        d = self.doc(src, 5, members=["Available", "Loaned"])
+        self.assertEqual(d, g.Doc("本の貸出状態。", "貸出状態", {"Available": "貸出可能", "Loaned": "貸出中"}))
+
+    def test_a_label_may_contain_spaces_and_equals_signs_after_the_member(self):
+        d = self.doc("// @label 貸出 状態\n// @label m = 会員 = 借り手\naction a(m: str): bool = true\n", 3, members=["m"])
+        self.assertEqual((d.display_name, d.members), ("貸出 状態", {"m": "会員 = 借り手"}))
+
+    def test_without_labels_the_comment_is_the_description(self):
+        self.assertEqual(self.doc("// Lending status.\nvar status: int\n", 2), g.Doc("Lending status.", None, {}))
+        self.assertEqual(self.doc("var status: int\n", 1), g.Doc(None, None, {}))
+
+    def test_alloy_comment_markers(self):
+        d = g.doc_above(["-- @label 会員", "// A member.", "sig Member {}"], 3, ("//", "--"), "m.als")
+        self.assertEqual(d, g.Doc("A member.", "会員", {}))
+
+    def test_invalid_labels_stop_generation_at_their_line(self):
+        cases = [
+            ("// @label\nvar x: int\n", 2, (), 1),
+            ("// @label X\n// @label Y\nvar x: int\n", 3, (), 2),
+            ("// @label Lent = 貸出中\ntype S = A | B\n", 2, ("A", "B"), 1),
+            ("// @label A = 一\n// @label A = 二\ntype S = A | B\n", 3, ("A", "B"), 2),
+        ]
+        for src, line, members, bad_line in cases:
+            with self.subTest(src=src):
+                with self.assertRaises(g.GenerationError) as ctx:
+                    self.doc(src, line, members=members)
+                self.assertEqual((ctx.exception.code, ctx.exception.line), ("MODEL_INVALID_LABEL", bad_line))
+
+    def test_alloy_declarations_carry_display_names(self):
+        src = (
+            "// @label 会員\n"
+            "sig Member {\n"
+            "  // @label 借りている本\n"
+            "  holds: set Copy\n"
+            "}\n"
+            "sig Copy {}\n"
+            "// @label 貸出可能\n"
+            "pred free[c: Copy] { no holds.c }\n"
+            "// @label 貸出可能な本がある\n"
+            "run free for 2\n"
+        )
+        out = g.extract_alloy("m.als", src)
+        self.assertEqual([s["displayName"] for s in out["signatures"]], ["会員", None])
+        self.assertEqual(out["relations"][0]["displayName"], "借りている本")
+        self.assertEqual(out["paragraphs"][0]["displayName"], "貸出可能")
+        self.assertEqual(out["commands"][0]["displayName"], "貸出可能な本がある")
+
+
 class ItfFormatTest(unittest.TestCase):
     def test_quint_like_rendering(self):
         unit = {"#tup": []}
@@ -106,6 +166,14 @@ class StateLabelTest(unittest.TestCase):
             "day": {"#bigint": "3"},
         }
         self.assertEqual(label(values), "c1: Loaned(m2) · c2: Available | day=3")
+
+    def test_variants_are_shown_by_their_display_names(self):
+        label = g.state_labeler(["status", "borrower"], {"status": "CopyId", "borrower": "CopyId"}, {"Loaned": "貸出中"})
+        values = {
+            "status": {"#map": [["本1", self.variant("Loaned")], ["本2", self.variant("Available")]]},
+            "borrower": {"#map": [["本1", "会員2"]]},
+        }
+        self.assertEqual(label(values), "本1: 貸出中(会員2) · 本2: Available")
 
     def test_a_missing_entry_is_marked_when_other_values_exist(self):
         label = g.state_labeler(["a", "b", "c"], {"a": "K", "b": "K", "c": "K"})
