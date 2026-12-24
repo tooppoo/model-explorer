@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const quint = JSON.parse(readFileSync("public/data/library-lending.quint.json", "utf-8")) as {
-  states: { id: string; label: string; values: Record<string, string> }[];
+  states: { id: string; label: string; labelLines: string[]; values: Record<string, string> }[];
 };
 const allLoaned = quint.states.find((s) => !s.values.status!.includes("Available"))!;
 const initial = quint.states[0]!;
@@ -178,6 +178,111 @@ test("the detail pane is resized by dragging or the keyboard, and keeps its widt
   await page.mouse.move(page.viewportSize()!.width - 2, box.y + 200, { steps: 3 });
   await page.mouse.up();
   expect(await width()).toBe(320);
+});
+
+test("the element list is resized like the detail pane, from its right edge", async ({ page }) => {
+  const splitter = page.getByRole("separator", { name: "Resize the element list" });
+  const sidebar = page.locator("nav.sidebar");
+  const width = async () => (await sidebar.boundingBox())!.width;
+  expect(await width()).toBe(280);
+
+  const box = (await splitter.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + 200, { steps: 5 });
+  await page.mouse.up();
+  expect(await width()).toBeGreaterThan(390);
+  await expect(splitter).toHaveAttribute("aria-valuenow", String(Math.round(await width())));
+
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  expect(await width()).toBeGreaterThan(390);
+  expect((await detail(page).boundingBox())!.width).toBe(440);
+
+  await splitter.dblclick();
+  expect(await width()).toBe(280);
+  await splitter.focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await width()).toBe(304);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  expect(await width()).toBe(256);
+  const moved = (await splitter.boundingBox())!;
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(2, box.y + 200, { steps: 3 });
+  await page.mouse.up();
+  expect(await width()).toBe(200);
+});
+
+test("observed transitions are tables with a line per state entry and argument, never wrapped", async ({ page }) => {
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  const table = async (heading: string, columns: string[]) => {
+    const found = detail(page).locator("h3", { hasText: heading }).locator("+ .table-scroll table");
+    await expect(found.locator("th")).toHaveText(columns);
+    expect(await found.locator("tbody tr").count()).toBeGreaterThan(0);
+    // Each given line takes exactly one rendered line: its text has one top edge, however wide the pane is.
+    const rendered = await found.locator("td").evaluateAll((cells) =>
+      cells.map((cell) => {
+        const tops = new Set<number>();
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
+        }
+        return { tops: tops.size, lines: cell.querySelectorAll(".line").length };
+      }),
+    );
+    for (const cell of rendered) {
+      expect(cell.lines).toBeGreaterThan(0);
+      expect(cell.tops).toBe(cell.lines);
+    }
+    // Neighbouring columns are told apart by a rule between them and space on both sides of it.
+    const gaps = await found.locator("tbody tr").first().locator("td").evaluateAll((cells) =>
+      cells.slice(1).map((cell, i) => {
+        const text = (c: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          return range.getBoundingClientRect();
+        };
+        return {
+          rule: getComputedStyle(cell).borderLeftStyle !== "none" && Number.parseFloat(getComputedStyle(cell).borderLeftWidth) > 0,
+          before: cell.getBoundingClientRect().left - text(cells[i]!).right,
+          after: text(cell).left - cell.getBoundingClientRect().left,
+        };
+      }),
+    );
+    for (const g of gaps) {
+      expect(g.rule).toBe(true);
+      expect(g.before).toBeGreaterThanOrEqual(10);
+      expect(g.after).toBeGreaterThanOrEqual(10);
+    }
+    return found;
+  };
+  const lines = (cell: Locator) => cell.locator(".line").allTextContents();
+  const stateLines = quint.states.map((s) => JSON.stringify(s.labelLines));
+
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
+  // Both directions read from, action, to; the selected state takes its place in the from or to column.
+  const next = await table("Observed next states", ["From", "Action", "To"]);
+  const back = next.locator("tbody tr").first().locator("td");
+  expect(await lines(back.nth(0))).toEqual(allLoaned.labelLines);
+  expect(await lines(back.nth(1))).toEqual(["返す", expect.stringMatching(/^蔵書="蔵書\d"$/)]);
+  expect(stateLines).toContain(JSON.stringify(await lines(back.nth(2))));
+  const previous = await table("Observed previous states", ["From", "Action", "To"]);
+  const row = previous.locator("tbody tr").first().locator("td");
+  expect(await lines(row.nth(0))).toEqual([expect.stringMatching(/^蔵書1: /), expect.stringMatching(/^蔵書2: /)]);
+  expect(await lines(row.nth(1))).toEqual(["借りる", expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
+  expect(await lines(row.nth(2))).toEqual(allLoaned.labelLines);
+  await row.nth(1).getByRole("button").click();
+  await expect(detail(page).locator(".kind")).toHaveText("observed transition");
+
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: "借りる", exact: true }).click();
+  const all = await table("Observed transitions", ["From", "Arguments", "To"]);
+  const first = all.locator("tbody tr").first().locator("td");
+  expect(await lines(first.nth(1))).toEqual([expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
+  expect(stateLines).toContain(JSON.stringify(await lines(first.nth(0))));
+  expect(stateLines).toContain(JSON.stringify(await lines(first.nth(2))));
 });
 
 test("the view tabs sit right under the app title", async ({ page }) => {

@@ -663,14 +663,16 @@ def build_state_graph(
     traces: list[list[dict[str, Any]]],
     var_names: list[str],
     action_ids: dict[str, str],
-    label: Callable[[dict[str, Any]], str] | None = None,
+    label: Callable[[dict[str, Any]], list[list[str]]] | None = None,
 ):
     """Aggregate MBT ITF traces into distinct observed states and transitions.
 
     Every ITF state carries `mbt::actionTaken` and `mbt::nondetPicks`. The first
     state of each trace is initial; each later state is reached by one step.
-    `label` names a state from its normalized variable values; labels are made
-    unique by appending the state number when two states would share one.
+    `label` names a state from its normalized variable values, as groups of
+    entries (see `state_labeler`). A state gets the one-line `label` and the
+    same entries as `labelLines`; both are made unique by appending the state
+    number when two states would share a label.
     """
     states: dict[str, dict[str, Any]] = {}
     transitions: dict[tuple, dict[str, Any]] = {}
@@ -680,9 +682,10 @@ def build_state_graph(
         values = {name: normalize_itf(itf_state[name]) for name in var_names}
         key = canonical(values)
         if key not in states:
+            groups = label(values) if label else None
             states[key] = {
                 "id": f"state:{len(states)}",
-                **({"label": label(values)} if label else {}),
+                **({"label": label_text(groups), "labelLines": [e for g in groups for e in g]} if groups else {}),
                 "initial": False,
                 "values": {name: format_itf(values[name]) for name in var_names},
                 "observedCount": 0,
@@ -729,7 +732,9 @@ def build_state_graph(
             seen[s["label"]] = seen.get(s["label"], 0) + 1
         for s in result:
             if seen[s["label"]] > 1:
-                s["label"] = f"{s['label']} #{s['id'].removeprefix('state:')}"
+                suffix = f" #{s['id'].removeprefix('state:')}"
+                s["label"] += suffix
+                s["labelLines"][-1] += suffix
     return result, list(transitions.values()), steps
 
 
@@ -751,23 +756,29 @@ def compact_itf(v: Any, variants: dict[str, str] | None = None) -> str:
     return format_itf(v)
 
 
+def label_text(groups: list[list[str]]) -> str:
+    """A state label on one line: entries within a group joined by ` · `, groups by ` | `."""
+    return " | ".join(" · ".join(g) for g in groups)
+
+
 def state_labeler(
     var_names: list[str], key_types: dict[str, str | None], variants: dict[str, str] | None = None
-) -> Callable[[dict[str, Any]], str]:
+) -> Callable[[dict[str, Any]], list[list[str]]]:
     """Label a state by grouping map-typed variables that share a declared key type.
 
-    Within a group each key is listed once with the first variable's value and
+    Within a group each key is one entry, with the first variable's value and
     the other variables' values in parentheses (`c1: Loaned(m2)`); a missing
     entry is shown as `-`, and the parentheses are omitted when every other
-    variable lacks the key. Other variables follow as `name=value`.
+    variable lacks the key. Each other variable is a group of its own, with
+    the entry `name=value`.
     """
     groups: dict[str, list[str]] = {}
     for name in var_names:
         if key_types.get(name):
             groups.setdefault(key_types[name], []).append(name)
 
-    def label(values: dict[str, Any]) -> str:
-        parts = []
+    def label(values: dict[str, Any]) -> list[list[str]]:
+        parts: list[list[str]] = []
         for names in groups.values():
             maps = {n: {canonical(k): (k, x) for k, x in values[n].get("#map", [])} for n in names}
             keys = sorted({k for m in maps.values() for k in m})
@@ -777,9 +788,9 @@ def state_labeler(
                 vals = [compact_itf(maps[n][k][1], variants) if k in maps[n] else "-" for n in names]
                 rest = vals[1:] if any(v != "-" for v in vals[1:]) else []
                 entries.append(f"{compact_itf(key_value, variants)}: {vals[0]}" + (f"({', '.join(rest)})" if rest else ""))
-            parts.append(" · ".join(entries) if entries else f"{', '.join(names)}: empty")
-        parts += [f"{n}={compact_itf(values[n], variants)}" for n in var_names if not key_types.get(n)]
-        return " | ".join(parts)
+            parts.append(entries or [f"{', '.join(names)}: empty"])
+        parts += [[f"{n}={compact_itf(values[n], variants)}"] for n in var_names if not key_types.get(n)]
+        return parts
 
     return label
 

@@ -1,6 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { AlloyViewData, Correspondence, QuintViewData, Span, ViewKind } from "../../shared/contract";
+import type { AlloyViewData, Correspondence, QuintTransition, QuintViewData, Span, ViewKind } from "../../shared/contract";
 import { statementText, t } from "../i18n";
 import {
   alloyAtom,
@@ -8,6 +8,8 @@ import {
   identifierBeside,
   parameterName,
   shown,
+  transitionArgs,
+  stateLines,
   expectationMet,
   indexAlloy,
   stateLabel,
@@ -113,6 +115,29 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
         </For>
       </ul>
     </Show>
+  );
+}
+
+/** Text broken at the given lines and nowhere else. */
+function Lines(props: { of: string[] }) {
+  return <For each={props.of}>{(line) => <span class="line">{line}</span>}</For>;
+}
+
+/** Rows of links, one cell per column; lines never wrap, so the table scrolls sideways instead. */
+function TransitionTable(props: { columns: string[]; rows: JSX.Element[][] }) {
+  return (
+    <div class="table-scroll">
+      <table class="transitions">
+        <thead>
+          <tr>
+            <For each={props.columns}>{(c) => <th scope="col">{c}</th>}</For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.rows}>{(row) => <tr><For each={row}>{(cell) => <td>{cell}</td>}</For></tr>}</For>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -333,7 +358,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     const id = selected();
     return id ? index().get(id) : undefined;
   };
-  const ref = (id: string, label?: string) => (
+  const ref = (id: string, label?: JSX.Element) => (
     <Ref explorer={props.explorer} view="quint" id={id} known={index().has(id)}>
       {label ?? id}
     </Ref>
@@ -347,6 +372,11 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     return v ? shown(v) : name;
   };
   const stateName = (id: string) => stateLabel(props.data, id);
+  const transitionRow = (x: QuintTransition) => [
+    ref(x.from, <Lines of={stateLines(props.data, x.from)} />),
+    ref(x.id, <Lines of={[actionName(x.action), ...transitionArgs(props.data, x)]} />),
+    ref(x.to, <Lines of={stateLines(props.data, x.to)} />),
+  ];
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
     <Correspondences explorer={props.explorer} items={props.data.correspondences.filter((c) => c.localId === id)} targetIds={props.alloyIds} />
@@ -394,11 +424,16 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               </Show>
               <Show when={a().role === "action"}>
                 <h3>{t.detail.observedTransitions}</h3>
-                <ul class="refs">
-                  <For each={transitions()} fallback={<li class="muted">{t.detail.actionNotObserved}</li>}>
-                    {(x) => <li>{ref(x.id, `${stateName(x.from)} → ${stateName(x.to)}  ${transitionLabel(props.data, x)}`)}</li>}
-                  </For>
-                </ul>
+                <Show when={transitions().length} fallback={<p class="muted">{t.detail.actionNotObserved}</p>}>
+                  <TransitionTable
+                    columns={[t.detail.column.from, t.detail.column.args, t.detail.column.to]}
+                    rows={transitions().map((x) => [
+                      ref(x.from, <Lines of={stateLines(props.data, x.from)} />),
+                      ref(x.id, <Lines of={transitionArgs(props.data, x).length ? transitionArgs(props.data, x) : ["—"]} />),
+                      ref(x.to, <Lines of={stateLines(props.data, x.to)} />),
+                    ])}
+                  />
+                </Show>
               </Show>
               {corr(a().id)}
               {source(a().span)}
@@ -433,15 +468,12 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 </For>
               </dl>
               <h3>{t.detail.nextStates}</h3>
-              <ul class="refs">
-                <For each={activity().outgoing} fallback={<li class="muted">{t.detail.noOutgoing}</li>}>
-                  {(x) => (
-                    <li>
-                      {ref(x.id, transitionLabel(props.data, x))} → {ref(x.to, stateName(x.to))}
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <Show when={activity().outgoing.length} fallback={<p class="muted">{t.detail.noOutgoing}</p>}>
+                <TransitionTable
+                  columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
+                  rows={activity().outgoing.map(transitionRow)}
+                />
+              </Show>
               <h3>{t.detail.actionsFromHere}</h3>
               <ul class="refs">
                 <For each={[...new Set(activity().outgoing.map((x) => x.action))]} fallback={<li class="muted">{t.detail.none}</li>}>
@@ -459,11 +491,12 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 </For>
               </ul>
               <h3>{t.detail.previousStates}</h3>
-              <ul class="refs">
-                <For each={activity().incoming} fallback={<li class="muted">{t.detail.onlyInitial}</li>}>
-                  {(x) => <li>{ref(x.from, stateName(x.from))} → {ref(x.id, transitionLabel(props.data, x))}</li>}
-                </For>
-              </ul>
+              <Show when={activity().incoming.length} fallback={<p class="muted">{t.detail.onlyInitial}</p>}>
+                <TransitionTable
+                  columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
+                  rows={activity().incoming.map(transitionRow)}
+                />
+              </Show>
               <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
             </article>
           );

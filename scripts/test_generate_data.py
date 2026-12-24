@@ -165,7 +165,8 @@ class StateLabelTest(unittest.TestCase):
             "borrower": {"#map": [["c1", "m2"]]},
             "day": {"#bigint": "3"},
         }
-        self.assertEqual(label(values), "c1: Loaned(m2) · c2: Available | day=3")
+        self.assertEqual(label(values), [["c1: Loaned(m2)", "c2: Available"], ["day=3"]])
+        self.assertEqual(g.label_text(label(values)), "c1: Loaned(m2) · c2: Available | day=3")
 
     def test_variants_are_shown_by_their_display_names(self):
         label = g.state_labeler(["status", "borrower"], {"status": "CopyId", "borrower": "CopyId"}, {"Loaned": "貸出中"})
@@ -173,22 +174,29 @@ class StateLabelTest(unittest.TestCase):
             "status": {"#map": [["本1", self.variant("Loaned")], ["本2", self.variant("Available")]]},
             "borrower": {"#map": [["本1", "会員2"]]},
         }
-        self.assertEqual(label(values), "本1: 貸出中(会員2) · 本2: Available")
+        self.assertEqual(g.label_text(label(values)), "本1: 貸出中(会員2) · 本2: Available")
 
     def test_a_missing_entry_is_marked_when_other_values_exist(self):
         label = g.state_labeler(["a", "b", "c"], {"a": "K", "b": "K", "c": "K"})
         values = {"a": {"#map": [["k", "A"]]}, "b": {"#map": []}, "c": {"#map": [["k", "C"]]}}
-        self.assertEqual(label(values), "k: A(-, C)")
+        self.assertEqual(label(values), [["k: A(-, C)"]])
 
     def test_maps_with_different_key_types_form_separate_groups(self):
         label = g.state_labeler(["copies", "members"], {"copies": "CopyId", "members": "MemberId"})
         values = {"copies": {"#map": [["c1", "x"]]}, "members": {"#map": []}}
-        self.assertEqual(label(values), "c1: x | members: empty")
+        self.assertEqual(g.label_text(label(values)), "c1: x | members: empty")
 
     def test_colliding_labels_are_disambiguated_by_state_number(self):
         trace = [{"x": "1", "mbt::actionTaken": "init"}, {"x": {"#bigint": "1"}, "mbt::actionTaken": "inc"}]
         states, _, _ = g.build_state_graph([trace], ["x"], ACTIONS, g.state_labeler(["x"], {}))
         self.assertEqual([s["label"] for s in states], ["x=1 #0", "x=1 #1"])
+        self.assertEqual([s["labelLines"] for s in states], [["x=1 #0"], ["x=1 #1"]])
+
+    def test_label_lines_are_the_label_split_at_its_separators(self):
+        trace = [{"s": {"#map": [["c1", "A"], ["c2", "B"]]}, "n": "0", "mbt::actionTaken": "init"}]
+        states, _, _ = g.build_state_graph([trace], ["s", "n"], ACTIONS, g.state_labeler(["s", "n"], {"s": "C", "n": None}))
+        self.assertEqual(states[0]["label"], "c1: A · c2: B | n=0")
+        self.assertEqual(states[0]["labelLines"], ["c1: A", "c2: B", "n=0"])
 
 
 # ------------------------------------------------ property: trace aggregation

@@ -46,6 +46,7 @@ export const ja: Messages = {
   },
 
   lists: {
+    resize: "要素一覧の幅を変更",
     alloyNav: "Alloy の要素",
     quintNav: "Quint の要素",
     signatures: "型（sig）",
@@ -62,6 +63,7 @@ export const ja: Messages = {
   detail: {
     pane: "詳細",
     resize: "詳細ペインの幅を変更",
+    column: { from: "遷移元", action: "操作", to: "遷移先", args: "引数" },
     identifierTitle: "モデルのソース上の識別子",
     none: "なし",
     missing: (id) => `⚠ データにありません: ${id}`,

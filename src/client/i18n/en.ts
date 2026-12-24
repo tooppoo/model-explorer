@@ -47,6 +47,7 @@ export const en = {
   },
 
   lists: {
+    resize: "Resize the element list",
     alloyNav: "Alloy elements",
     quintNav: "Quint elements",
     signatures: "Signatures",
@@ -63,6 +64,7 @@ export const en = {
   detail: {
     pane: "Details",
     resize: "Resize the detail pane",
+    column: { from: "From", action: "Action", to: "To", args: "Arguments" },
     identifierTitle: "Identifier in the model source",
     none: "none",
     missing: (id: string) => `⚠ missing: ${id}`,

@@ -357,10 +357,16 @@ export const quintViewSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "label", "initial", "values", "observedCount", "origin"],
+        required: ["id", "label", "labelLines", "initial", "values", "observedCount", "origin"],
         properties: {
           id,
           label: { ...id, description: "Name derived from the values; unique within the view." },
+          labelLines: {
+            type: "array",
+            minItems: 1,
+            items: { type: "string", minLength: 1 },
+            description: "The label broken into one entry per line: one per key of grouped maps, one per other variable.",
+          },
           initial: { type: "boolean" },
           values: { type: "object", additionalProperties: { type: "string" } },
           observedCount: { type: "integer", minimum: 1 },
