@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "explorer-navigation-and-layout",
-  "revision": 1,
+  "revision": 2,
   "intent": "Make the explorer easier to navigate and read: history that follows the browser, a resizable detail pane, view tabs where the eye starts, and a state graph whose arrows can be followed",
-  "outcome": "The URL hash records the view and selection, so browser back and forward, the in-app Back and Forward buttons, reloads and shared links all show the same element; the detail pane can be resized by dragging or with the arrow keys; the view tabs sit under the app title; the Quint state graph spreads its levels further apart and draws transitions as smooth curves"
+  "outcome": "The URL hash records the view and selection, so browser back and forward, the in-app Back and Forward buttons, reloads and shared links all show the same element; the detail pane can be resized by dragging or with the arrow keys; the view tabs sit under the app title; the Quint state graph spreads its levels further apart and draws transitions as smooth curves",
+  "sources": [
+    "pr:13"
+  ]
 }
