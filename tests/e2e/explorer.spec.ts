@@ -235,6 +235,26 @@ test("observed transitions are tables whose rows stay on one line", async ({ pag
       }),
     );
     expect(lines.every((n) => n === 1)).toBe(true);
+    // Neighbouring columns are told apart by a rule between them and space on both sides of it.
+    const gaps = await table.locator("tbody tr").first().locator("td").evaluateAll((cells) =>
+      cells.slice(1).map((cell, i) => {
+        const text = (c: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          return range.getBoundingClientRect();
+        };
+        return {
+          rule: getComputedStyle(cell).borderLeftStyle !== "none" && Number.parseFloat(getComputedStyle(cell).borderLeftWidth) > 0,
+          before: cell.getBoundingClientRect().left - text(cells[i]!).right,
+          after: text(cell).left - cell.getBoundingClientRect().left,
+        };
+      }),
+    );
+    for (const g of gaps) {
+      expect(g.rule).toBe(true);
+      expect(g.before).toBeGreaterThanOrEqual(10);
+      expect(g.after).toBeGreaterThanOrEqual(10);
+    }
     return table;
   };
 

@@ -98,7 +98,9 @@ dd { margin: 0; word-break: break-word; }
 .source .ln { display: inline-block; width: 3em; color: var(--muted); user-select: none; }
 .table-scroll { overflow-x: auto; }
 table.transitions { border-collapse: collapse; }
-table.transitions th, table.transitions td { white-space: nowrap; text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.transitions th, table.transitions td { white-space: nowrap; text-align: left; padding: 3px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.transitions :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+table.transitions :is(th, td):first-child { padding-left: 0; }
 table.transitions th { font-size: 13px; font-weight: 600; color: var(--muted); }
 table.instance { border-collapse: collapse; font-size: 13.5px; font-family: ui-monospace, monospace; }
 table.instance td { border-bottom: 1px solid var(--line); padding: 2px 8px 2px 0; }
