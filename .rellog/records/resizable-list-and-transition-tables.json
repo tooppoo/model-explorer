@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "resizable-list-and-transition-tables",
-  "revision": 2,
+  "revision": 3,
   "intent": "Give long element names and transition lists room to be read",
-  "outcome": "The element list can be widened like the detail pane, by dragging, the arrow keys or a double click to reset. A Quint state's observed next and previous states, and an action's observed transitions, are tables whose rows stay on one line and scroll sideways instead of wrapping",
+  "outcome": "The element list can be widened like the detail pane, by dragging, the arrow keys or a double click to reset. A Quint state's observed next and previous states, and an action's observed transitions, are tables with ruled columns: a state is shown one line per entry and a transition one line per argument, and lines never wrap; the table scrolls sideways instead. Each state in the data carries its label as these lines (labelLines)",
   "sources": [
     "pr:15"
   ]

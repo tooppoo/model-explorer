@@ -73,7 +73,7 @@ describe("display names", () => {
   it("names transitions by the action's and parameters' display names", () => {
     const borrow = quint.transitions.find((x) => x.action === "action:borrow")!;
     expect(transitionLabel(quint, borrow)).toMatch(/^借りる 蔵書="蔵書\d" 会員="会員\d"$/);
-    expect(transitionArgs(quint, borrow)).toMatch(/^蔵書="蔵書\d" 会員="会員\d"$/);
+    expect(transitionArgs(quint, borrow)).toEqual([expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
     expect(parameterName(quint, "action:borrow", "m")).toBe("会員");
     expect(parameterName(quint, "action:borrow", "zz")).toBe("zz");
   });

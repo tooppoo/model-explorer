@@ -283,6 +283,10 @@
     {
       "id": "state:0",
       "label": "蔵書1: 貸出可能 · 蔵書2: 貸出可能",
+      "labelLines": [
+        "蔵書1: 貸出可能",
+        "蔵書2: 貸出可能"
+      ],
       "initial": true,
       "values": {
         "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Available)",
@@ -294,6 +298,10 @@
     {
       "id": "state:1",
       "label": "蔵書1: 貸出可能 · 蔵書2: 貸出中(会員1)",
+      "labelLines": [
+        "蔵書1: 貸出可能",
+        "蔵書2: 貸出中(会員1)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Loaned)",
@@ -305,6 +313,10 @@
     {
       "id": "state:2",
       "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出中(会員1)",
+      "labelLines": [
+        "蔵書1: 貸出中(会員2)",
+        "蔵書2: 貸出中(会員1)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
@@ -316,6 +328,10 @@
     {
       "id": "state:3",
       "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出可能",
+      "labelLines": [
+        "蔵書1: 貸出中(会員2)",
+        "蔵書2: 貸出可能"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Available)",
@@ -327,6 +343,10 @@
     {
       "id": "state:4",
       "label": "蔵書1: 貸出可能 · 蔵書2: 貸出中(会員2)",
+      "labelLines": [
+        "蔵書1: 貸出可能",
+        "蔵書2: 貸出中(会員2)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Available, \"蔵書2\" -> Loaned)",
@@ -338,6 +358,10 @@
     {
       "id": "state:5",
       "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出可能",
+      "labelLines": [
+        "蔵書1: 貸出中(会員1)",
+        "蔵書2: 貸出可能"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Available)",
@@ -349,6 +373,10 @@
     {
       "id": "state:6",
       "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出中(会員2)",
+      "labelLines": [
+        "蔵書1: 貸出中(会員1)",
+        "蔵書2: 貸出中(会員2)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
@@ -360,6 +388,10 @@
     {
       "id": "state:7",
       "label": "蔵書1: 貸出中(会員1) · 蔵書2: 貸出中(会員1)",
+      "labelLines": [
+        "蔵書1: 貸出中(会員1)",
+        "蔵書2: 貸出中(会員1)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",
@@ -371,6 +403,10 @@
     {
       "id": "state:8",
       "label": "蔵書1: 貸出中(会員2) · 蔵書2: 貸出中(会員2)",
+      "labelLines": [
+        "蔵書1: 貸出中(会員2)",
+        "蔵書2: 貸出中(会員2)"
+      ],
       "initial": false,
       "values": {
         "status": "Map(\"蔵書1\" -> Loaned, \"蔵書2\" -> Loaned)",

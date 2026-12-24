@@ -86,18 +86,15 @@ export function parameterName(d: QuintViewData, actionId: string, param: string)
   return p ? shown(p) : param;
 }
 
-/** A transition's picked arguments by shown parameter name, e.g. `会員="会員1"`; empty when it has none. */
-export function transitionArgs(d: QuintViewData, t: QuintTransition): string {
-  return Object.entries(t.args)
-    .map(([k, v]) => `${parameterName(d, t.action, k)}=${v}`)
-    .join(" ");
+/** A transition's picked arguments by shown parameter name, one per entry, e.g. `会員="会員1"`. */
+export function transitionArgs(d: QuintViewData, t: QuintTransition): string[] {
+  return Object.entries(t.args).map(([k, v]) => `${parameterName(d, t.action, k)}=${v}`);
 }
 
 export function transitionLabel(d: QuintViewData, t: QuintTransition): string {
   const action = d.actions.find((a) => a.id === t.action);
   const name = action ? shown(action) : t.action;
-  const args = transitionArgs(d, t);
-  return args ? `${name} ${args}` : name;
+  return [name, ...transitionArgs(d, t)].join(" ");
 }
 
 const ATOM = /^(.*)\$(\d+)$/;
@@ -126,6 +123,11 @@ export function expectationMet(c: { outcome: string; expect: 0 | 1 | null }): bo
 /** The generated label of a state, or its id when the state is unknown. */
 export function stateLabel(d: QuintViewData, id: string): string {
   return d.states.find((s) => s.id === id)?.label ?? id;
+}
+
+/** A state's label as lines: one per key of grouped maps and one per other variable. */
+export function stateLines(d: QuintViewData, id: string): string[] {
+  return d.states.find((s) => s.id === id)?.labelLines ?? [id];
 }
 
 /** One line range covering every state variable declaration (states are defined by them). */

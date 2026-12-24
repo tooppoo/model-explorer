@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const quint = JSON.parse(readFileSync("public/data/library-lending.quint.json", "utf-8")) as {
-  states: { id: string; label: string; values: Record<string, string> }[];
+  states: { id: string; label: string; labelLines: string[]; values: Record<string, string> }[];
 };
 const allLoaned = quint.states.find((s) => !s.values.status!.includes("Available"))!;
 const initial = quint.states[0]!;
@@ -214,15 +214,14 @@ test("the element list is resized like the detail pane, from its right edge", as
   expect(await width()).toBe(200);
 });
 
-test("observed transitions are tables whose rows stay on one line", async ({ page }) => {
+test("observed transitions are tables with a line per state entry and argument, never wrapped", async ({ page }) => {
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
-  const oneLine = async (heading: string, columns: string[]) => {
-    const table = detail(page).locator("h3", { hasText: heading }).locator("+ .table-scroll table");
-    await expect(table.locator("th")).toHaveText(columns);
-    const rows = table.locator("tbody tr");
-    expect(await rows.count()).toBeGreaterThan(0);
-    // Text on one line has one top edge per cell, however wide the pane is.
-    const lines = await table.locator("td").evaluateAll((cells) =>
+  const table = async (heading: string, columns: string[]) => {
+    const found = detail(page).locator("h3", { hasText: heading }).locator("+ .table-scroll table");
+    await expect(found.locator("th")).toHaveText(columns);
+    expect(await found.locator("tbody tr").count()).toBeGreaterThan(0);
+    // Each given line takes exactly one rendered line: its text has one top edge, however wide the pane is.
+    const rendered = await found.locator("td").evaluateAll((cells) =>
       cells.map((cell) => {
         const tops = new Set<number>();
         const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
@@ -231,12 +230,15 @@ test("observed transitions are tables whose rows stay on one line", async ({ pag
           range.selectNodeContents(text);
           for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
         }
-        return tops.size;
+        return { tops: tops.size, lines: cell.querySelectorAll(".line").length };
       }),
     );
-    expect(lines.every((n) => n === 1)).toBe(true);
+    for (const cell of rendered) {
+      expect(cell.lines).toBeGreaterThan(0);
+      expect(cell.tops).toBe(cell.lines);
+    }
     // Neighbouring columns are told apart by a rule between them and space on both sides of it.
-    const gaps = await table.locator("tbody tr").first().locator("td").evaluateAll((cells) =>
+    const gaps = await found.locator("tbody tr").first().locator("td").evaluateAll((cells) =>
       cells.slice(1).map((cell, i) => {
         const text = (c: Element) => {
           const range = document.createRange();
@@ -255,18 +257,29 @@ test("observed transitions are tables whose rows stay on one line", async ({ pag
       expect(g.before).toBeGreaterThanOrEqual(10);
       expect(g.after).toBeGreaterThanOrEqual(10);
     }
-    return table;
+    return found;
   };
+  const lines = (cell: Locator) => cell.locator(".line").allTextContents();
+  const stateLines = quint.states.map((s) => JSON.stringify(s.labelLines));
 
   await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
-  await oneLine("Observed next states", ["Transition", "To"]);
-  const previous = await oneLine("Observed previous states", ["From", "Transition"]);
-  await previous.getByRole("button", { name: /^借りる / }).first().click();
+  const next = await table("Observed next states", ["Transition", "To"]);
+  const back = next.locator("tbody tr").first().locator("td");
+  expect(await lines(back.nth(0))).toEqual(["返す", expect.stringMatching(/^蔵書="蔵書\d"$/)]);
+  expect(stateLines).toContain(JSON.stringify(await lines(back.nth(1))));
+  const previous = await table("Observed previous states", ["From", "Transition"]);
+  const row = previous.locator("tbody tr").first().locator("td");
+  expect(await lines(row.nth(0))).toEqual([expect.stringMatching(/^蔵書1: /), expect.stringMatching(/^蔵書2: /)]);
+  expect(await lines(row.nth(1))).toEqual(["借りる", expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
+  await row.nth(1).getByRole("button").click();
   await expect(detail(page).locator(".kind")).toHaveText("observed transition");
 
   await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: "借りる", exact: true }).click();
-  const all = await oneLine("Observed transitions", ["From", "Arguments", "To"]);
-  await expect(all.locator("tbody tr").first().locator("td").nth(1)).toHaveText(/^蔵書="蔵書\d" 会員="会員\d"$/);
+  const all = await table("Observed transitions", ["From", "Arguments", "To"]);
+  const first = all.locator("tbody tr").first().locator("td");
+  expect(await lines(first.nth(1))).toEqual([expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
+  expect(stateLines).toContain(JSON.stringify(await lines(first.nth(0))));
+  expect(stateLines).toContain(JSON.stringify(await lines(first.nth(2))));
 });
 
 test("the view tabs sit right under the app title", async ({ page }) => {
