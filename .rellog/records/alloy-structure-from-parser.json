@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "alloy-structure-from-parser",
-  "revision": 1,
+  "revision": 2,
   "intent": "Take the Alloy structure from Alloy itself instead of this repository's own source scanner",
-  "outcome": "Signatures, fields, multiplicities, extends, spans, paragraphs and paragraph references come from Alloy's parser through a small Java program on the JDK pinned in mise.toml. References are what the names resolve to rather than words in the text, the cross-check against the Alloy receipt and the builtin-extractor origin are gone, and models Alloy rejects stop generation with Alloy's message and line. The set of constructs the explorer shows is unchanged, except that fields of multi-name signatures are now accepted"
+  "outcome": "Signatures, fields, multiplicities, extends, spans, paragraphs and paragraph references come from Alloy's parser through a small Java program on the JDK pinned in mise.toml. References are what the names resolve to rather than words in the text, the cross-check against the Alloy receipt and the builtin-extractor origin are gone, and models Alloy rejects stop generation with Alloy's message and line. The set of constructs the explorer shows is unchanged, except that fields of multi-name signatures are now accepted",
+  "sources": [
+    "pr:16"
+  ]
 }
