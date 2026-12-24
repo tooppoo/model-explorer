@@ -263,14 +263,17 @@ test("observed transitions are tables with a line per state entry and argument, 
   const stateLines = quint.states.map((s) => JSON.stringify(s.labelLines));
 
   await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
-  const next = await table("Observed next states", ["Transition", "To"]);
+  // Both directions read from, action, to; the selected state takes its place in the from or to column.
+  const next = await table("Observed next states", ["From", "Action", "To"]);
   const back = next.locator("tbody tr").first().locator("td");
-  expect(await lines(back.nth(0))).toEqual(["返す", expect.stringMatching(/^蔵書="蔵書\d"$/)]);
-  expect(stateLines).toContain(JSON.stringify(await lines(back.nth(1))));
-  const previous = await table("Observed previous states", ["From", "Transition"]);
+  expect(await lines(back.nth(0))).toEqual(allLoaned.labelLines);
+  expect(await lines(back.nth(1))).toEqual(["返す", expect.stringMatching(/^蔵書="蔵書\d"$/)]);
+  expect(stateLines).toContain(JSON.stringify(await lines(back.nth(2))));
+  const previous = await table("Observed previous states", ["From", "Action", "To"]);
   const row = previous.locator("tbody tr").first().locator("td");
   expect(await lines(row.nth(0))).toEqual([expect.stringMatching(/^蔵書1: /), expect.stringMatching(/^蔵書2: /)]);
   expect(await lines(row.nth(1))).toEqual(["借りる", expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
+  expect(await lines(row.nth(2))).toEqual(allLoaned.labelLines);
   await row.nth(1).getByRole("button").click();
   await expect(detail(page).locator(".kind")).toHaveText("observed transition");
 

@@ -64,7 +64,7 @@ export const en = {
   detail: {
     pane: "Details",
     resize: "Resize the detail pane",
-    column: { transition: "Transition", from: "From", to: "To", args: "Arguments" },
+    column: { from: "From", action: "Action", to: "To", args: "Arguments" },
     identifierTitle: "Identifier in the model source",
     none: "none",
     missing: (id: string) => `⚠ missing: ${id}`,
