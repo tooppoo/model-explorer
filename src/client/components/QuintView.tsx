@@ -47,6 +47,7 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
         />
         <ListSection title={t.lists.states} items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />
       </nav>
+      <Splitter pane="sidebar" />
       <main class="canvas">
         <Show
           when={props.data.states.length}
@@ -68,7 +69,7 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
         </Show>
         <p class="caption">{t.graph.quintCaption(sim().traceCount, sim().stepCount, sim().maxSteps, sim().seed)}</p>
       </main>
-      <Splitter />
+      <Splitter pane="detail" />
       <aside class="detail" aria-label={t.detail.pane}>
         <QuintDetail data={props.data} alloyIds={props.alloyIds} explorer={props.explorer} />
       </aside>

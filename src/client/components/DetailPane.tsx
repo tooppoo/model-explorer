@@ -8,6 +8,7 @@ import {
   identifierBeside,
   parameterName,
   shown,
+  transitionArgs,
   expectationMet,
   indexAlloy,
   stateLabel,
@@ -113,6 +114,24 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
         </For>
       </ul>
     </Show>
+  );
+}
+
+/** Rows of links, one cell per column, kept on one line each; the table scrolls sideways instead of wrapping. */
+function TransitionTable(props: { columns: string[]; rows: JSX.Element[][] }) {
+  return (
+    <div class="table-scroll">
+      <table class="transitions">
+        <thead>
+          <tr>
+            <For each={props.columns}>{(c) => <th scope="col">{c}</th>}</For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.rows}>{(row) => <tr><For each={row}>{(cell) => <td>{cell}</td>}</For></tr>}</For>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -394,11 +413,16 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               </Show>
               <Show when={a().role === "action"}>
                 <h3>{t.detail.observedTransitions}</h3>
-                <ul class="refs">
-                  <For each={transitions()} fallback={<li class="muted">{t.detail.actionNotObserved}</li>}>
-                    {(x) => <li>{ref(x.id, `${stateName(x.from)} → ${stateName(x.to)}  ${transitionLabel(props.data, x)}`)}</li>}
-                  </For>
-                </ul>
+                <Show when={transitions().length} fallback={<p class="muted">{t.detail.actionNotObserved}</p>}>
+                  <TransitionTable
+                    columns={[t.detail.column.from, t.detail.column.args, t.detail.column.to]}
+                    rows={transitions().map((x) => [
+                      ref(x.from, stateName(x.from)),
+                      ref(x.id, transitionArgs(props.data, x) || "—"),
+                      ref(x.to, stateName(x.to)),
+                    ])}
+                  />
+                </Show>
               </Show>
               {corr(a().id)}
               {source(a().span)}
@@ -433,15 +457,12 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 </For>
               </dl>
               <h3>{t.detail.nextStates}</h3>
-              <ul class="refs">
-                <For each={activity().outgoing} fallback={<li class="muted">{t.detail.noOutgoing}</li>}>
-                  {(x) => (
-                    <li>
-                      {ref(x.id, transitionLabel(props.data, x))} → {ref(x.to, stateName(x.to))}
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <Show when={activity().outgoing.length} fallback={<p class="muted">{t.detail.noOutgoing}</p>}>
+                <TransitionTable
+                  columns={[t.detail.column.transition, t.detail.column.to]}
+                  rows={activity().outgoing.map((x) => [ref(x.id, transitionLabel(props.data, x)), ref(x.to, stateName(x.to))])}
+                />
+              </Show>
               <h3>{t.detail.actionsFromHere}</h3>
               <ul class="refs">
                 <For each={[...new Set(activity().outgoing.map((x) => x.action))]} fallback={<li class="muted">{t.detail.none}</li>}>
@@ -459,11 +480,12 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
                 </For>
               </ul>
               <h3>{t.detail.previousStates}</h3>
-              <ul class="refs">
-                <For each={activity().incoming} fallback={<li class="muted">{t.detail.onlyInitial}</li>}>
-                  {(x) => <li>{ref(x.from, stateName(x.from))} → {ref(x.id, transitionLabel(props.data, x))}</li>}
-                </For>
-              </ul>
+              <Show when={activity().incoming.length} fallback={<p class="muted">{t.detail.onlyInitial}</p>}>
+                <TransitionTable
+                  columns={[t.detail.column.from, t.detail.column.transition]}
+                  rows={activity().incoming.map((x) => [ref(x.from, stateName(x.from)), ref(x.id, transitionLabel(props.data, x))])}
+                />
+              </Show>
               <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
             </article>
           );

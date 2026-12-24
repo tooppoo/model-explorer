@@ -59,6 +59,7 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
           )}
         />
       </nav>
+      <Splitter pane="sidebar" />
       <main class="canvas">
         <GraphCanvas
           label={t.graph.alloyLabel}
@@ -72,7 +73,7 @@ export function AlloyView(props: { data: AlloyViewData; quintIds: ReadonlySet<st
           {t.graph.alloyCaption}
         </p>
       </main>
-      <Splitter />
+      <Splitter pane="detail" />
       <aside class="detail" aria-label={t.detail.pane}>
         <AlloyDetail data={props.data} quintIds={props.quintIds} explorer={props.explorer} />
       </aside>

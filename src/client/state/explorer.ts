@@ -86,11 +86,18 @@ export function parameterName(d: QuintViewData, actionId: string, param: string)
   return p ? shown(p) : param;
 }
 
+/** A transition's picked arguments by shown parameter name, e.g. `会員="会員1"`; empty when it has none. */
+export function transitionArgs(d: QuintViewData, t: QuintTransition): string {
+  return Object.entries(t.args)
+    .map(([k, v]) => `${parameterName(d, t.action, k)}=${v}`)
+    .join(" ");
+}
+
 export function transitionLabel(d: QuintViewData, t: QuintTransition): string {
   const action = d.actions.find((a) => a.id === t.action);
   const name = action ? shown(action) : t.action;
-  const args = Object.entries(t.args).map(([k, v]) => `${parameterName(d, t.action, k)}=${v}`);
-  return args.length ? `${name} ${args.join(" ")}` : name;
+  const args = transitionArgs(d, t);
+  return args ? `${name} ${args}` : name;
 }
 
 const ATOM = /^(.*)\$(\d+)$/;
