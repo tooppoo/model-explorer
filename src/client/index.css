@@ -74,7 +74,6 @@ ul.refs li, ul.code-list li { padding: 2px 0; }
 .badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .badge { display: inline-block; font-size: 12.5px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
 .origin-tool-output { border-color: #9ec5ff; background: #eef5ff; }
-.origin-builtin-extractor { border-color: #d6c2ff; background: #f5f0ff; }
 .origin-manual-annotation { border-color: #f0c36d; background: #fff7e6; }
 .tone-ok { border-color: #8dd5a0; background: #e9f7ee; color: var(--ok); }
 .tone-bad { border-color: #f2a5a5; background: #fdecec; color: var(--bad); }

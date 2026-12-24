@@ -2,15 +2,26 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_data as g  # noqa: E402
+
+
+def extract_alloy(src: str) -> dict:
+    """Run Alloy's parser (Java and Alloy from mise.toml) on `src` and map it as the generator does."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "m.als"
+        path.write_text(src, encoding="utf-8")
+        return g.extract_alloy("m.als", src, g.parse_alloy(path, "m.als"))
 
 
 class AlloyExtractorTest(unittest.TestCase):
@@ -27,7 +38,7 @@ class AlloyExtractorTest(unittest.TestCase):
             "one sig Desk {}\n"
             "sig Card, Address {}\n"
         )
-        out = g.extract_alloy("m.als", src)
+        out = extract_alloy(src)
         sigs = {s["name"]: s for s in out["signatures"]}
         self.assertEqual(set(sigs), {"Person", "Member", "Desk", "Card", "Address"})
         self.assertTrue(sigs["Person"]["abstract"])
@@ -42,6 +53,11 @@ class AlloyExtractorTest(unittest.TestCase):
             "friends": ("sig:Member", "sig:Member", "set"),
             "home": ("sig:Member", "sig:Address", "one"),
         })
+        self.assertEqual({x["origin"] for x in [*out["signatures"], *out["relations"]]}, {"tool-output"})
+
+    def test_fields_of_a_multi_name_signature_belong_to_each_name(self):
+        out = extract_alloy("sig A, B { f: one C }\nsig C {}\n")
+        self.assertEqual([r["id"] for r in out["relations"]], ["field:A.f", "field:B.f"])
 
     def test_paragraphs_references_and_commands(self):
         src = (
@@ -51,7 +67,7 @@ class AlloyExtractorTest(unittest.TestCase):
             "assert q { all a: A | one a.f }\n"
             "run p for 2 expect 1\ncheck q for 3 expect 0\nrun {} for 1\n"
         )
-        out = g.extract_alloy("m.als", src)
+        out = extract_alloy(src)
         paras = {p["id"]: p["references"] for p in out["paragraphs"]}
         self.assertEqual(paras, {
             "fact:fact@L3": ["sig:A", "field:A.f"],
@@ -61,8 +77,19 @@ class AlloyExtractorTest(unittest.TestCase):
         cmds = [(c["kind"], c["name"], c["target"], c["expect"]) for c in out["commands"]]
         self.assertEqual(cmds, [("run", "p", "pred:p", 1), ("check", "q", "assert:q", 0), ("run", "run$3", None, None)])
 
+    def test_references_are_what_the_names_resolve_to(self):
+        src = (
+            "sig A { f: one C }\nsig B { f: one C }\nsig C {}\n"
+            # `a.f` is A's f, not B's; the parameter named B is not the signature B.
+            "pred p[a: A, B: C] { some a.f and some B }\n"
+            "-- C is only mentioned in this comment.\n"
+            "assert q { all a: A | one a.f }\n"
+        )
+        paras = {p["id"]: p["references"] for p in extract_alloy(src)["paragraphs"]}
+        self.assertEqual(paras, {"pred:p": ["sig:A", "sig:C", "field:A.f"], "assert:q": ["sig:A", "field:A.f"]})
+
     def test_comment_text_is_not_parsed(self):
-        out = g.extract_alloy("m.als", "/* sig Ghost {} */\n-- fun f: Int { 1 }\nsig Real {}\n")
+        out = extract_alloy("/* sig Ghost {} */\n-- fun f: Int { 1 }\nsig Real {}\n")
         self.assertEqual([s["name"] for s in out["signatures"]], ["Real"])
 
     def test_unsupported_constructs_fail_with_location(self):
@@ -72,13 +99,30 @@ class AlloyExtractorTest(unittest.TestCase):
             "sig A { r: A -> A }\n": 1,
             "sig A {}\nsig B in A {}\n": 2,
             "sig A {} { some A }\n": 1,
+            "open util/ordering[A]\nsig A {}\n": 1,
+            "sig A {}\nlet twice[x] = x + x\n": 2,
+            "enum Color { Red, Green }\n": 1,
+            "sig A {}\nvar sig B {}\n": 2,
+            "sig A {\n  var f: lone A\n}\n": 2,
         }
         for src, line in cases.items():
             with self.subTest(src=src):
                 with self.assertRaises(g.GenerationError) as ctx:
-                    g.extract_alloy("m.als", src)
+                    extract_alloy(src)
                 self.assertEqual(ctx.exception.code, "MODEL_UNSUPPORTED_CONSTRUCT")
                 self.assertEqual((ctx.exception.path, ctx.exception.line), ("m.als", line))
+
+    def test_a_model_alloy_rejects_stops_generation_at_alloys_line(self):
+        with self.assertRaises(g.GenerationError) as ctx:
+            extract_alloy("sig A {}\nsig B { f: one Missing }\n")
+        self.assertEqual((ctx.exception.code, ctx.exception.path, ctx.exception.line), ("TOOL_FAILED", "m.als", 2))
+        self.assertIn("Missing", ctx.exception.message)
+
+    def test_missing_java_is_an_environment_error(self):
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            with self.assertRaises(g.GenerationError) as ctx:
+                extract_alloy("sig A {}\n")
+        self.assertEqual((ctx.exception.code, ctx.exception.category), ("TOOL_NOT_FOUND", "environment"))
 
 
 class DocCommentTest(unittest.TestCase):
@@ -134,7 +178,7 @@ class DocCommentTest(unittest.TestCase):
             "// @label 貸出可能な本がある\n"
             "run free for 2\n"
         )
-        out = g.extract_alloy("m.als", src)
+        out = extract_alloy(src)
         self.assertEqual([s["displayName"] for s in out["signatures"]], ["会員", None])
         self.assertEqual(out["relations"][0]["displayName"], "借りている本")
         self.assertEqual(out["paragraphs"][0]["displayName"], "貸出可能")

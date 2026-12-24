@@ -139,7 +139,6 @@ export const ja: Messages = {
 
   origin: {
     "tool-output": { label: "ツール出力", title: "モデルツールの構造化出力から取得しました。" },
-    "builtin-extractor": { label: "簡易スキャナ", title: "モデルツールではなく、このリポジトリのソーススキャナで抽出しました。" },
     "manual-annotation": { label: "手動", title: "手作業で書いた補助データです。" },
   },
 
@@ -178,12 +177,9 @@ export const ja: Messages = {
   },
 
   statements: {
-    "alloy.signatures-match-receipt": "型の名前が Alloy の receipt と一致する。",
-    "alloy.fields-match-receipt": "フィールドの名前と関係元・関係先の型が Alloy の receipt と一致する。",
-    "alloy.commands-executed": "簡易スキャナが見つけたすべてのコマンドを Alloy が実行した。",
-    "alloy.expectations-match-receipt": "コマンドの期待値宣言が Alloy の receipt と一致する。",
-    "alloy.scanner-scope": "多重度・extends・ソース上の範囲・段落・参照は、簡易ソーススキャナで抽出している。",
-    "alloy.references-lexical": "段落の参照は本文に出てくる名前であり、意味的な依存解析ではない。",
+    "alloy.commands-executed": "ファイル内のすべてのコマンドを Alloy が実行した。",
+    "alloy.structure-from-parser": "型・フィールド・段落とそのソース上の範囲は、Alloy のパーサから取っている。",
+    "alloy.references-resolved": "段落の参照は、段落が名指しする型とフィールドを Alloy が名前解決したもの。呼び出した述語の中までは辿らない。",
     "alloy.bounded-scope": "コマンドの結果は、記載したスコープ内でのみ成り立つ。",
     "descriptions-from-comments": "説明と表示名は各宣言の直前にあるコメント行から取る。表示名は `@label` 行で指定する。",
     "quint.typecheck": "quint typecheck がモデルを受理した。",

@@ -20,34 +20,22 @@
     ],
     "checks": [
       {
-        "id": "alloy.signatures-match-receipt",
-        "text": "Signature names match the Alloy receipt."
-      },
-      {
-        "id": "alloy.fields-match-receipt",
-        "text": "Field names and from/to signatures match the Alloy receipt."
-      },
-      {
         "id": "alloy.commands-executed",
-        "text": "Every command found by the builtin extractor was executed by Alloy."
-      },
-      {
-        "id": "alloy.expectations-match-receipt",
-        "text": "Declared command expectations match the Alloy receipt."
+        "text": "Every command in the file was executed by Alloy."
       }
     ],
     "notes": [
       {
-        "id": "alloy.scanner-scope",
-        "text": "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner."
+        "id": "alloy.structure-from-parser",
+        "text": "Signatures, fields, paragraphs and their spans come from Alloy's parser."
       },
       {
         "id": "descriptions-from-comments",
         "text": "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."
       },
       {
-        "id": "alloy.references-lexical",
-        "text": "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis."
+        "id": "alloy.references-resolved",
+        "text": "Paragraph references are the signatures and fields a paragraph names, as Alloy resolves them; predicates it calls are not followed."
       },
       {
         "id": "alloy.bounded-scope",
@@ -110,7 +98,7 @@
         "startLine": 7,
         "endLine": 7
       },
-      "origin": "builtin-extractor"
+      "origin": "tool-output"
     },
     {
       "id": "sig:Book",
@@ -124,7 +112,7 @@
         "startLine": 11,
         "endLine": 11
       },
-      "origin": "builtin-extractor"
+      "origin": "tool-output"
     },
     {
       "id": "sig:Copy",
@@ -138,7 +126,7 @@
         "startLine": 15,
         "endLine": 19
       },
-      "origin": "builtin-extractor"
+      "origin": "tool-output"
     },
     {
       "id": "sig:Loan",
@@ -152,7 +140,7 @@
         "startLine": 23,
         "endLine": 28
       },
-      "origin": "builtin-extractor"
+      "origin": "tool-output"
     }
   ],
   "relations": [
@@ -161,42 +149,42 @@
       "name": "book",
       "displayName": "書誌",
       "from": "sig:Copy",
+      "to": "sig:Book",
       "multiplicity": "one",
       "description": "この蔵書が属する書誌。",
       "span": {
         "startLine": 18,
         "endLine": 18
       },
-      "origin": "builtin-extractor",
-      "to": "sig:Book"
+      "origin": "tool-output"
     },
     {
       "id": "field:Loan.member",
       "name": "member",
       "displayName": "借り手",
       "from": "sig:Loan",
+      "to": "sig:Member",
       "multiplicity": "one",
       "description": null,
       "span": {
         "startLine": 25,
         "endLine": 25
       },
-      "origin": "builtin-extractor",
-      "to": "sig:Member"
+      "origin": "tool-output"
     },
     {
       "id": "field:Loan.copy",
       "name": "copy",
       "displayName": "貸出中の蔵書",
       "from": "sig:Loan",
+      "to": "sig:Copy",
       "multiplicity": "one",
       "description": null,
       "span": {
         "startLine": 27,
         "endLine": 27
       },
-      "origin": "builtin-extractor",
-      "to": "sig:Copy"
+      "origin": "tool-output"
     }
   ],
   "paragraphs": [
@@ -210,12 +198,12 @@
         "startLine": 32,
         "endLine": 34
       },
-      "origin": "builtin-extractor",
       "references": [
         "sig:Copy",
         "sig:Loan",
         "field:Loan.copy"
-      ]
+      ],
+      "origin": "tool-output"
     },
     {
       "id": "pred:available",
@@ -227,12 +215,12 @@
         "startLine": 38,
         "endLine": 40
       },
-      "origin": "builtin-extractor",
       "references": [
         "sig:Copy",
         "sig:Loan",
         "field:Loan.copy"
-      ]
+      ],
+      "origin": "tool-output"
     },
     {
       "id": "pred:holds",
@@ -244,14 +232,14 @@
         "startLine": 44,
         "endLine": 46
       },
-      "origin": "builtin-extractor",
       "references": [
         "sig:Member",
         "sig:Copy",
         "sig:Loan",
         "field:Loan.member",
         "field:Loan.copy"
-      ]
+      ],
+      "origin": "tool-output"
     },
     {
       "id": "assert:NoDoubleLending",
@@ -263,11 +251,11 @@
         "startLine": 50,
         "endLine": 52
       },
-      "origin": "builtin-extractor",
       "references": [
         "sig:Loan",
         "field:Loan.copy"
-      ]
+      ],
+      "origin": "tool-output"
     },
     {
       "id": "assert:AtMostOneCopyPerMember",
@@ -279,12 +267,12 @@
         "startLine": 57,
         "endLine": 59
       },
-      "origin": "builtin-extractor",
       "references": [
         "sig:Member",
         "sig:Loan",
         "field:Loan.member"
-      ]
+      ],
+      "origin": "tool-output"
     }
   ],
   "commands": [

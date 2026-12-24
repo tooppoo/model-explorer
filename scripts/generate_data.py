@@ -6,17 +6,19 @@ structure, and writes public/data/<id>.alloy.json, public/data/<id>.quint.json
 and public/data/manifest.json.
 
 Sources of each piece of data:
-  Alloy  - `alloy exec` receipt (tool-output): signature and field names/types,
-           command outcomes and instances. A builtin scanner of the .als source
-           (builtin-extractor): multiplicities, extends, spans, comments,
-           paragraphs. The generator fails when the two disagree.
+  Alloy  - Alloy's parser, through scripts/alloy/AlloyStructure.java (tool-output):
+           signatures, fields, multiplicities, extends, spans, paragraphs and
+           the references they resolve to. `alloy exec` receipt (tool-output):
+           command outcomes and instances. Comments above declarations:
+           descriptions and `@label` display names.
   Quint  - `quint parse` IR + source map (tool-output): variables, actions,
            guards/updates, spans. `quint run --mbt` ITF traces (tool-output):
            observed states and transitions. `quint run --invariant` per
            invariant: sampled-check outcome.
   Manual - models/<id>/<correspondences file>: hand-declared correspondences.
 
-Exit codes are listed by --help. Python standard library only.
+Exit codes are listed by --help. Python standard library only; Alloy's parser
+runs on the JDK named in mise.toml.
 """
 from __future__ import annotations
 
@@ -66,7 +68,7 @@ def unsupported(path: str, line: int, what: str) -> GenerationError:
     return GenerationError(
         "MODEL_UNSUPPORTED_CONSTRUCT",
         "input",
-        f"The builtin extractor does not support {what}.",
+        f"The explorer does not show {what}.",
         "Rewrite the construct within the supported subset (see README) or extend scripts/generate_data.py.",
         path,
         line,
@@ -151,6 +153,10 @@ def run_tool(argv: list[str], tool: str, cwd: Path | None = None) -> subprocess.
 def install_hint(tool: str) -> str:
     if tool == "alloy":
         return "Run `mise install`, or put `alloy` on PATH or set ALLOY_BIN."
+    if tool == "alloy-jar":
+        return "Run `mise install`, or set ALLOY_JAR to Alloy's org.alloytools.alloy.dist.jar."
+    if tool == "java":
+        return "Run `mise install`, or put a JDK's `java` on PATH."
     return "Run `npm ci` so that node_modules/.bin/quint exists."
 
 
@@ -173,6 +179,22 @@ def find_alloy() -> list[str]:
             "TOOL_NOT_FOUND", "environment", "Alloy CLI not found.", install_hint("alloy")
         )
     return [found]
+
+
+def find_alloy_jar() -> Path:
+    """Alloy's jar: ALLOY_JAR, or the one installed beside the `alloy` launcher (<prefix>/lib/app/)."""
+    explicit = os.environ.get("ALLOY_JAR")
+    jar = Path(explicit) if explicit else Path(find_alloy()[0]).resolve().parent.parent / "lib" / "app" / ALLOY_JAR_NAME
+    if not jar.is_file():
+        raise GenerationError("TOOL_NOT_FOUND", "environment", f"Alloy's jar was not found at {jar}.", install_hint("alloy-jar"))
+    return jar
+
+
+def find_java() -> str:
+    found = shutil.which("java")
+    if not found:
+        raise GenerationError("TOOL_NOT_FOUND", "environment", "Java (a JDK) not found.", install_hint("java"))
+    return found
 
 
 def find_quint() -> list[str]:
@@ -206,211 +228,132 @@ def source_info(path: Path, module_name: str) -> dict[str, Any]:
 
 # -------------------------------------------------------------------- Alloy
 
-ALLOY_COMMENT = re.compile(r"//[^\n]*|--[^\n]*|/\*.*?\*/", re.S)
-MULTIPLICITIES = ("one", "lone", "some", "set")
+ALLOY_JAR_NAME = "org.alloytools.alloy.dist.jar"
+ALLOY_STRUCTURE = ROOT / "scripts" / "alloy" / "AlloyStructure.java"
 
 
-def strip_alloy_comments(text: str) -> str:
-    return ALLOY_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+def parse_alloy(model_path: Path, rel_path: str) -> dict[str, Any]:
+    """The file's structure as Alloy's parser resolves it (see AlloyStructure.java)."""
+    proc = run_tool([find_java(), "-cp", str(find_alloy_jar()), str(ALLOY_STRUCTURE), str(model_path)], "java")
+    if proc.returncode != 0:
+        detail = proc.stderr.strip().splitlines()
+        message = next((l for l in reversed(detail) if not l.startswith("Picked up JAVA_TOOL_OPTIONS")), "")
+        m = re.match(r"line (\d+): (.*)", message)
+        raise GenerationError(
+            "TOOL_FAILED",
+            "input",
+            f"Alloy's parser rejected the model: {m.group(2) if m else message}",
+            "Fix the model so that Alloy accepts it, then run again.",
+            rel_path,
+            int(m.group(1)) if m else None,
+        )
+    return json.loads(proc.stdout)
 
 
-def matching_brace(text: str, open_index: int) -> int:
-    depth = 0
-    for i in range(open_index, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    raise ValueError("unbalanced braces")
-
-
-def depth_zero_statements(code: str) -> list[int]:
-    """Start offsets of top-level statements (words at brace depth 0 after a line start)."""
-    starts, depth = [], 0
-    for m in re.finditer(r"^[ \t]*(\S)|[{}]", code, re.M):
-        tok = m.group(1) or m.group(0)
-        if tok == "{":
-            depth += 1
-        elif tok == "}":
-            depth -= 1
-        elif depth == 0:
-            starts.append(m.start(1))
-    return starts
-
-
-SIG_HEADER = re.compile(
-    r"(?P<mods>(?:(?:abstract|one|lone|some|private|var)\s+)*)sig\s+(?P<names>[^{]+?)"
-    r"(?:\s+extends\s+(?P<parent>\w+)|\s+in\s+(?P<subset>[^{]+?))?\s*\{"
-)
-PARAGRAPH_HEADER = re.compile(r"(?P<kind>fact|pred|assert)\b\s*(?P<name>[\w$]*)\s*(?:\[[^\]]*\])?\s*\{")
-COMMAND = re.compile(r"(?:(?P<label>\w+)\s*:\s*)?(?P<kind>run|check)\b\s*(?P<target>\w+|\{)?")
-
-
-def extract_alloy(rel_path: str, text: str) -> dict[str, Any]:
-    """Builtin scan of a small Alloy subset. Raises GenerationError on anything else."""
-    code = strip_alloy_comments(text)
+def extract_alloy(rel_path: str, text: str, parsed: dict[str, Any]) -> dict[str, Any]:
+    """Map Alloy's parse to view elements, stopping at constructs the explorer cannot show."""
     lines = text.splitlines()
-    module = re.search(r"^\s*module\s+(\S+)", code, re.M)
-    sigs: list[dict[str, Any]] = []
-    fields: list[dict[str, Any]] = []
-    paragraphs: list[dict[str, Any]] = []
-    commands: list[dict[str, Any]] = []
     doc = lambda line: doc_above(lines, line, ("//", "--"), rel_path)  # noqa: E731
 
-    consumed_to = -1
-    for start in depth_zero_statements(code):
-        if start <= consumed_to:
-            continue
-        rest = code[start:]
-        line = line_of(text, start)
-        word = re.match(r"\w+", rest)
-        head = word.group(0) if word else rest[:1]
-        if head == "module":
-            continue
-        if head in ("open", "fun", "enum", "let"):
-            raise unsupported(rel_path, line, f"`{head}` declarations")
-        sig = SIG_HEADER.match(rest)
-        if sig:
-            mods = sig.group("mods").split()
-            if "var" in mods:
-                raise unsupported(rel_path, line, "mutable (`var`) signatures")
-            if sig.group("subset"):
-                raise unsupported(rel_path, line, "subset (`in`) signatures")
-            open_at = start + sig.end() - 1
-            close_at = matching_brace(code, open_at)
-            consumed_to = close_at
-            after = code[close_at + 1:].lstrip(" \t")
-            if after.startswith("{"):
-                raise unsupported(rel_path, line, "signature facts")
-            names = [n.strip() for n in sig.group("names").split(",")]
-            mult = next((m for m in mods if m in MULTIPLICITIES), "set")
-            sig_doc = doc(line)
-            for name in names:
-                sigs.append({
-                    "id": f"sig:{name}",
-                    "name": name,
-                    "displayName": sig_doc.display_name,
-                    "abstract": "abstract" in mods,
-                    "multiplicity": mult,
-                    "parent": f"sig:{sig.group('parent')}" if sig.group("parent") else None,
-                    "description": sig_doc.description,
-                    "span": {"startLine": line, "endLine": line_of(text, close_at)},
-                    "origin": "builtin-extractor",
-                })
-            fields.extend(extract_fields(rel_path, text, code, open_at, close_at, names, doc))
-            continue
-        para = PARAGRAPH_HEADER.match(rest)
-        if para:
-            close_at = matching_brace(code, start + para.end() - 1)
-            consumed_to = close_at
-            name = para.group("name") or f"{para.group('kind')}@L{line}"
-            para_doc = doc(line)
-            paragraphs.append({
-                "id": f"{para.group('kind')}:{name}",
-                "kind": para.group("kind"),
-                "name": name,
-                "displayName": para_doc.display_name,
-                "description": para_doc.description,
-                "span": {"startLine": line, "endLine": line_of(text, close_at)},
-                "body": code[start + len(para.group("kind")):close_at],
-                "origin": "builtin-extractor",
-            })
-            continue
-        cmd = COMMAND.match(rest)
-        if cmd:
-            end = start + cmd.end()
-            if cmd.group("target") == "{":
-                end = matching_brace(code, end - 1) + 1
-            eol = code.find("\n", end)
-            eol = len(code) if eol < 0 else eol
-            consumed_to = eol
-            target = cmd.group("target") if cmd.group("target") not in (None, "{") else None
-            expect = re.search(r"\bexpect\s+(\d+)\s*$", code[start:eol])
-            commands.append({
-                "kind": cmd.group("kind"),
-                "label": cmd.group("label"),
-                "targetName": target,
-                "expect": None if expect is None else min(int(expect.group(1)), 1),
-                "displayName": doc(line).display_name,
-                "span": {"startLine": line, "endLine": line_of(text, eol)},
-            })
-            continue
-        raise unsupported(rel_path, line, f"the top-level statement starting with `{head}`")
+    def reject(line: int, what: str) -> GenerationError:
+        return unsupported(rel_path, line, what)
 
-    sig_ids = {s["name"]: s["id"] for s in sigs}
-    for s in sigs:
-        if s["parent"] and s["parent"].removeprefix("sig:") not in sig_ids:
-            raise unsupported(rel_path, s["span"]["startLine"], f"extending the undeclared signature {s['parent']}")
-    for f in fields:
-        if f["toName"] not in sig_ids:
-            raise unsupported(rel_path, f["span"]["startLine"], f"field types other than declared signatures ({f['toName']})")
-        f["to"] = sig_ids[f["toName"]]
+    for o in parsed["opens"]:
+        raise reject(o["line"], f"`open` declarations ({o['name']})")
+    for x in parsed["lets"]:
+        raise reject(x["line"], "`let` declarations")
 
-    for p in paragraphs:
-        words = set(re.findall(r"[A-Za-z_][\w']*", p.pop("body")))
-        refs = [s["id"] for s in sigs if s["name"] in words]
-        refs += [f["id"] for f in fields if f["name"] in words]
-        p["references"] = refs
+    sig_names = {s["name"] for s in parsed["sigs"]}
+    sigs = []
+    for s in parsed["sigs"]:
+        line = s["span"]["startLine"]
+        if s["enum"]:
+            raise reject(line, "`enum` declarations")
+        if s["variable"]:
+            raise reject(line, "mutable (`var`) signatures")
+        if s["subset"]:
+            raise reject(line, "subset (`in`) signatures")
+        if s["signatureFacts"]:
+            raise reject(line, "signature facts")
+        if s["parent"] and s["parent"] not in sig_names:
+            raise reject(line, f"extending a signature not declared in this file ({s['parent']})")
+        d = doc(line)
+        sigs.append({
+            "id": f"sig:{s['name']}",
+            "name": s["name"],
+            "displayName": d.display_name,
+            "abstract": s["abstract"],
+            "multiplicity": s["multiplicity"],
+            "parent": f"sig:{s['parent']}" if s["parent"] else None,
+            "description": d.description,
+            "span": s["span"],
+            "origin": "tool-output",
+        })
+
+    relations = []
+    for f in parsed["fields"]:
+        line = f["span"]["startLine"]
+        if f["variable"]:
+            raise reject(line, "mutable (`var`) fields")
+        if f["multiplicity"] is None or f["to"] not in sig_names:
+            raise reject(line, f"field types other than a signature of this file (`{f['type']}`)")
+        d = doc(line)
+        relations.append({
+            "id": f"field:{f['owner']}.{f['name']}",
+            "name": f["name"],
+            "displayName": d.display_name,
+            "from": f"sig:{f['owner']}",
+            "to": f"sig:{f['to']}",
+            "multiplicity": f["multiplicity"],
+            "description": d.description,
+            "span": f["span"],
+            "origin": "tool-output",
+        })
+
+    sig_order = [x["id"] for x in sigs]
+    field_order = [x["id"] for x in relations]
+    paragraphs = []
+    for p in parsed["paragraphs"]:
+        line = p["span"]["startLine"]
+        if p["kind"] == "fun":
+            raise reject(line, "`fun` declarations")
+        name = p["name"] or f"{p['kind']}@L{line}"
+        found = {f"sig:{r['sig']}" if "sig" in r else f"field:{r['owner']}.{r['field']}" for r in p["references"]}
+        d = doc(line)
+        paragraphs.append({
+            "id": f"{p['kind']}:{name}",
+            "kind": p["kind"],
+            "name": name,
+            "displayName": d.display_name,
+            "description": d.description,
+            "span": p["span"],
+            # Listed as signatures, then fields, each in declaration order.
+            "references": [i for i in sig_order + field_order if i in found],
+            "origin": "tool-output",
+        })
 
     paragraph_ids = {(p["kind"], p["name"]): p["id"] for p in paragraphs}
-    for i, c in enumerate(commands):
+    commands = []
+    for c in parsed["commands"]:
         wanted = "pred" if c["kind"] == "run" else "assert"
-        if c["targetName"] and (wanted, c["targetName"]) not in paragraph_ids:
-            raise unsupported(rel_path, c["span"]["startLine"], f"commands whose target is not a {wanted} in this file")
-        c["target"] = paragraph_ids.get((wanted, c["targetName"])) if c["targetName"] else None
-        c["name"] = c["label"] or c["targetName"] or f"{c['kind']}${i + 1}"
+        if c["target"] and (wanted, c["target"]) not in paragraph_ids:
+            raise reject(c["span"]["startLine"], f"commands whose target is not a {wanted} in this file")
+        commands.append({
+            "kind": c["kind"],
+            "name": c["name"],
+            "target": paragraph_ids.get((wanted, c["target"])) if c["target"] else None,
+            "expect": None if c["expect"] is None else min(c["expect"], 1),
+            "displayName": doc(c["span"]["startLine"]).display_name,
+            "span": c["span"],
+        })
 
     return {
-        "moduleName": module.group(1) if module else Path(rel_path).stem,
+        "moduleName": parsed["moduleName"] or Path(rel_path).stem,
         "signatures": sigs,
-        "relations": [{k: v for k, v in f.items() if k != "toName"} for f in fields],
+        "relations": relations,
         "paragraphs": paragraphs,
         "commands": commands,
     }
-
-
-def extract_fields(rel_path, text, code, open_at, close_at, owners, doc):
-    if len(owners) != 1 and code[open_at + 1:close_at].strip():
-        raise unsupported(rel_path, line_of(text, open_at), "fields on multi-name signature declarations")
-    out, pending = [], []
-    offset = open_at + 1
-    for part in re.split(r",", code[open_at + 1:close_at]):
-        part_start = offset + (len(part) - len(part.lstrip()))
-        offset += len(part) + 1
-        if not part.strip():
-            continue
-        if ":" not in part:
-            pending.append((part.strip(), part_start))
-            continue
-        name, decl = part.split(":", 1)
-        tokens = decl.split()
-        if tokens and tokens[0] == "disj":
-            tokens = tokens[1:]
-        mult = tokens[0] if tokens and tokens[0] in MULTIPLICITIES else "one"
-        type_tokens = tokens[1:] if tokens and tokens[0] in MULTIPLICITIES else tokens
-        line = line_of(text, part_start)
-        if len(type_tokens) != 1 or not re.fullmatch(r"\w+", type_tokens[0]):
-            raise unsupported(rel_path, line, f"field type expressions other than a single signature (`{decl.strip()}`)")
-        for fname, fstart in [*pending, (name.strip(), part_start)]:
-            fline = line_of(text, fstart)
-            field_doc = doc(fline)
-            out.append({
-                "id": f"field:{owners[0]}.{fname}",
-                "name": fname,
-                "displayName": field_doc.display_name,
-                "from": f"sig:{owners[0]}",
-                "toName": type_tokens[0],
-                "multiplicity": mult,
-                "description": field_doc.description,
-                "span": {"startLine": fline, "endLine": line},
-                "origin": "builtin-extractor",
-            })
-        pending = []
-    if pending:
-        raise unsupported(rel_path, line_of(text, pending[0][1]), "field declarations without a type")
-    return out
 
 
 def run_alloy(model_path: Path, rel_path: str, workdir: Path) -> dict[str, Any]:
@@ -424,46 +367,21 @@ def run_alloy(model_path: Path, rel_path: str, workdir: Path) -> dict[str, Any]:
     return json.loads(receipt.read_text(encoding="utf-8"))
 
 
-def merge_alloy(extracted: dict[str, Any], receipt: dict[str, Any], rel_path: str) -> tuple[list[dict], list[str]]:
-    """Check the builtin extraction against the Alloy receipt; return commands with outcomes and the checks done."""
-
-    def mismatch(message: str) -> GenerationError:
-        return GenerationError(
-            "EXTRACTION_MISMATCH",
-            "input",
-            f"Builtin Alloy extraction disagrees with the Alloy receipt: {message}",
-            "Rewrite the construct within the supported subset or fix scripts/generate_data.py.",
-            rel_path,
-        )
-
-    tool_sigs = {k: v for k, v in receipt["sigs"].items() if not v.get("builtin")}
-    names = {s["name"] for s in extracted["signatures"]}
-    if set(tool_sigs) != names:
-        raise mismatch(f"signatures {sorted(tool_sigs)} vs {sorted(names)}")
-    tool_fields = {
-        (sig, fname): f["type"] for sig, v in tool_sigs.items() for fname, f in v.get("fields", {}).items()
-    }
-    ours = {
-        (r["from"].removeprefix("sig:"), r["name"]): "{%s->%s}" % (r["from"].removeprefix("sig:"), r["to"].removeprefix("sig:"))
-        for r in extracted["relations"]
-    }
-    if tool_fields != ours:
-        raise mismatch(f"fields {sorted(tool_fields.items())} vs {sorted(ours.items())}")
-
+def alloy_outcomes(extracted: dict[str, Any], receipt: dict[str, Any], rel_path: str) -> tuple[list[dict], list[str]]:
+    """Attach the receipt's outcome and first instance to each command; return them with the checks done."""
     tool_cmds = receipt["commands"]
-    if len(tool_cmds) != len(extracted["commands"]):
-        raise mismatch(f"{len(tool_cmds)} commands vs {len(extracted['commands'])} (command names must be unique)")
     commands = []
     for i, c in enumerate(extracted["commands"]):
         t = tool_cmds.get(c["name"])
         if t is None or t["type"] != c["kind"]:
-            raise mismatch(f"command {c['name']} not found as a {c['kind']}")
-        # Alloy 6.2.0 reports `expect 0` as null and a missing expect as -1.
-        tool_expect = {-1: None, None: 0}.get(t.get("expects"), t.get("expects"))
-        if tool_expect is not None:
-            tool_expect = min(tool_expect, 1)
-        if tool_expect != c["expect"]:
-            raise mismatch(f"command {c['name']} expect {c['expect']} vs receipt {t.get('expects')}")
+            raise GenerationError(
+                "TOOL_OUTPUT_UNEXPECTED",
+                "internal",
+                f"The Alloy receipt has no {c['kind']} command named {c['name']}.",
+                None,
+                rel_path,
+                c["span"]["startLine"],
+            )
         solutions = t.get("solution") or []
         found = bool(solutions)
         if c["kind"] == "run":
@@ -486,10 +404,7 @@ def merge_alloy(extracted: dict[str, Any], receipt: dict[str, Any], rel_path: st
             "origin": "tool-output",
         })
     checks = statements(
-        ("alloy.signatures-match-receipt", "Signature names match the Alloy receipt."),
-        ("alloy.fields-match-receipt", "Field names and from/to signatures match the Alloy receipt."),
-        ("alloy.commands-executed", "Every command found by the builtin extractor was executed by Alloy."),
-        ("alloy.expectations-match-receipt", "Declared command expectations match the Alloy receipt."),
+        ("alloy.commands-executed", "Every command in the file was executed by Alloy."),
     )
     return commands, checks
 
@@ -503,9 +418,9 @@ def build_alloy_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
     path = model_dir / config["alloy"]["source"]
     rel = path.relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
-    extracted = extract_alloy(rel, text)
+    extracted = extract_alloy(rel, text, parse_alloy(path, rel))
     receipt = run_alloy(path, rel, workdir)
-    commands, checks = merge_alloy(extracted, receipt, rel)
+    commands, checks = alloy_outcomes(extracted, receipt, rel)
     alloy_cmd = find_alloy()
     return {
         "contractVersion": CONTRACT_VERSION,
@@ -522,9 +437,9 @@ def build_alloy_view(model_dir: Path, config: dict[str, Any], workdir: Path) -> 
             }],
             "checks": checks,
             "notes": statements(
-                ("alloy.scanner-scope", "Multiplicities, extends, spans, paragraphs and references come from the builtin source scanner."),
+                ("alloy.structure-from-parser", "Signatures, fields, paragraphs and their spans come from Alloy's parser."),
                 ("descriptions-from-comments", "Descriptions and display names come from the comment lines directly above each declaration; `@label` lines give the display names."),
-                ("alloy.references-lexical", "Paragraph references are names occurring in the paragraph text, not a semantic dependency analysis."),
+                ("alloy.references-resolved", "Paragraph references are the signatures and fields a paragraph names, as Alloy resolves them; predicates it calls are not followed."),
                 ("alloy.bounded-scope", "Command outcomes hold only within the stated scope."),
             ),
         },
@@ -1052,7 +967,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         prog="generate_data.py",
         description="Regenerate public/data/*.json from models/*/model.json using the Alloy and Quint CLIs.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="requires:\n  alloy on PATH (or ALLOY_BIN), and `npm ci` for Quint\n\nexit codes:\n"
+        epilog="requires:\n  alloy on PATH (or ALLOY_BIN), its jar beside it (or ALLOY_JAR), java on PATH,\n  and `npm ci` for Quint\n\nexit codes:\n"
         + "\n".join(f"  {code:<3} {meaning}" for code, meaning in EXIT_MEANINGS),
     )
     parser.add_argument("--format", choices=("text", "json"), default="text", help="output format (default: text)")

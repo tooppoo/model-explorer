@@ -3,8 +3,8 @@ document file {
   description ```
     End-to-end behaviour of scripts/generate_data.py. Every case runs the generator
     on a copy of the project inside the case workspace, so the repository is never
-    written. Cases that generate data need the Alloy CLI (ALLOY_BIN or alloy on PATH)
-    and `npm ci` for Quint.
+    written. Cases that generate data need the Alloy CLI (ALLOY_BIN or alloy on PATH),
+    a JDK's java on PATH, and `npm ci` for Quint.
     ```
 }
 

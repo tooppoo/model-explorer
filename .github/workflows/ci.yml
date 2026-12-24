@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node python
+          install_args: node python java github:AlloyTools/org.alloytools.alloy
       - run: python3 -m pip install -r scripts/requirements-dev.txt
       - run: npm ci
       - run: npm run typecheck
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
-          install_args: node python github:AlloyTools/org.alloytools.alloy github:tooppoo/reportage
+          install_args: node python java github:AlloyTools/org.alloytools.alloy github:tooppoo/reportage
       - run: npm ci
       # Includes regenerating every model and comparing byte for byte with the committed public/data.
       - name: Run the reportage suite
