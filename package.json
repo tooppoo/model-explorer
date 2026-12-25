@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "generate:schemas": "tsx scripts/emit-schemas.ts",
+    "generate:schemas": "node scripts/emit-schemas.ts",
     "generate:data": "node scripts/generate-data.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -31,7 +31,6 @@
     "@types/node": "26.6.12",
     "fast-check": "5.0.1",
     "json-schema-to-ts": "3.1.1",
-    "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"
