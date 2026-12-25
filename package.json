@@ -12,11 +12,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "generate:schemas": "tsx scripts/emit-schemas.ts",
-    "generate:data": "python3 scripts/generate_data.py",
+    "generate:data": "node scripts/generate-data.ts",
     "test": "vitest run",
-    "test:py": "python3 -m unittest discover -s scripts -p 'test_*.py'",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run test && npm run test:py && npm run build",
+    "check": "npm run typecheck && npm run test && npm run build",
     "test:cli": "reportage --fail-on-no-cases"
   },
   "dependencies": {
@@ -30,6 +29,7 @@
     "@playwright/test": "1.66.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "26.6.12",
+    "fast-check": "5.0.1",
     "json-schema-to-ts": "3.1.1",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
