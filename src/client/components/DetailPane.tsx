@@ -568,7 +568,7 @@ function Overview(props: {
       <ul><For each={props.generation.notes}>{(n) => <li>{statementText(n)}</li>}</For></ul>
       <h3>{t.overview.legend}</h3>
       <ul class="legend">
-        <For each={["tool-output", "builtin-extractor", "manual-annotation"] as const}>
+        <For each={["tool-output", "manual-annotation"] as const}>
           {(o) => <li><Origin origin={o} /> {t.origin[o].title}</li>}
         </For>
       </ul>

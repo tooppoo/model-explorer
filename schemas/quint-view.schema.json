@@ -251,7 +251,6 @@
           "origin": {
             "enum": [
               "tool-output",
-              "builtin-extractor",
               "manual-annotation"
             ]
           }
@@ -369,7 +368,6 @@
           "origin": {
             "enum": [
               "tool-output",
-              "builtin-extractor",
               "manual-annotation"
             ]
           }
@@ -434,7 +432,6 @@
           "origin": {
             "enum": [
               "tool-output",
-              "builtin-extractor",
               "manual-annotation"
             ]
           },
@@ -584,7 +581,6 @@
           "origin": {
             "enum": [
               "tool-output",
-              "builtin-extractor",
               "manual-annotation"
             ]
           }
@@ -636,7 +632,6 @@
           "origin": {
             "enum": [
               "tool-output",
-              "builtin-extractor",
               "manual-annotation"
             ]
           }

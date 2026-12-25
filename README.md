@@ -48,8 +48,9 @@ The generator also takes `--dry-run` (report the changes without writing) and `-
 
 Each element carries an `origin`:
 
-- `tool-output`: structured output of the model tool. Alloy: `alloy exec` receipt. Quint: `quint parse` IR with source map, and ITF traces from `quint run --mbt`.
-- `builtin-extractor`: the generator's own scanner of the `.als` source. It supplies field multiplicities, `extends`, source spans, paragraphs, and lexical references. The generator fails when its signatures, fields, or commands disagree with the Alloy receipt.
+- `tool-output`: structured output of the model tool.
+  - Alloy: Alloy's parser, run through `scripts/alloy/AlloyStructure.java`, gives signatures, fields, multiplicities, `extends`, source spans, paragraphs, and the references they resolve to. The `alloy exec` receipt gives command outcomes and instances.
+  - Quint: `quint parse` IR with source map, and ITF traces from `quint run --mbt`.
 - `manual-annotation`: `models/<id>/correspondences.manual.json`.
 
 Each result says what kind of evidence it is:
@@ -58,14 +59,14 @@ Each result says what kind of evidence it is:
 - Quint invariant outcomes are **sampled checks**: random simulation with the recorded seed, sample count, and step bound. They are not proofs.
 - Quint states are named by their values: map-typed variables sharing a declared key type are listed per key (`c1: Loaned(m2) · c2: Available`), with variants shown by their display names.
 - Quint states and transitions are **observed executions**. An action with no observed transition from a state was *not observed* there, which does not show that it is disabled. Unobserved states may be reachable.
-- Paragraph references are names that occur in the text, not a semantic dependency analysis.
+- Paragraph references are the signatures and fields a paragraph names, as Alloy resolves them. Predicates it calls are not followed.
 - Correspondences between Alloy and Quint elements are declared by hand and are always `semanticStatus: "unverified"`.
 
 The data contains no formal proofs and no synthetic data.
 
 ## Supported model subset
 
-The Alloy scanner accepts top-level `module`, signatures with optional `abstract`/`one`/`lone`/`some` and `extends`, fields of the form `name: [one|lone|some|set] Sig`, `fact`, `pred`, `assert`, and `run`/`check` commands with unique names and an optional trailing `expect 0|1`. Anything else (for example `fun`, `open`, subset or mutable signatures, signature facts, relational field types) stops generation with `MODEL_UNSUPPORTED_CONSTRUCT` and the source line.
+The explorer shows Alloy signatures with optional `abstract`/`one`/`lone`/`some` and `extends`, fields of the form `name: [one|lone|some|set] Sig` where `Sig` is declared in the same file, `fact`, `pred`, `assert`, and `run`/`check` commands. Generation stops with `MODEL_UNSUPPORTED_CONSTRUCT` and the source line at anything else: `fun`, `open`, `let`, `enum`, subset (`in`) or mutable (`var`) signatures, mutable fields, signature facts, and relational field types. A model that Alloy itself rejects stops generation with `TOOL_FAILED` and Alloy's message.
 
 A Quint model is one module per file. `model.json` names its `init` and `step` actions, its invariants, and the simulation settings. Steps are attributed to the top-level actions recorded in `mbt::actionTaken`.
 

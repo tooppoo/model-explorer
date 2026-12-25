@@ -20,7 +20,7 @@ test("structure view: select a signature, follow references, go back", async ({ 
   await expect(detail(page).getByRole("heading", { name: "蔵書", exact: true })).toBeVisible();
   await expect(node(page, "sig:Copy")).toHaveClass(/selected/);
   await expect(detail(page).locator(".detail-header .identifier")).toHaveText("Copy");
-  await expect(detail(page)).toContainText("builtin extractor");
+  await expect(detail(page).locator(".detail-header")).toContainText("tool output");
   await expect(detail(page).getByRole("button", { name: "pred 貸出可能" })).toBeVisible();
 
   await detail(page).getByRole("button", { name: "貸出.貸出中の蔵書: one 蔵書" }).click();

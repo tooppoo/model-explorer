@@ -140,7 +140,6 @@ export const en = {
 
   origin: {
     "tool-output": { label: "tool output", title: "Taken from the model tool's structured output." },
-    "builtin-extractor": { label: "builtin extractor", title: "Found by this repository's source scanner, not by the model tool." },
     "manual-annotation": { label: "manual", title: "Hand-written auxiliary data." },
   },
 

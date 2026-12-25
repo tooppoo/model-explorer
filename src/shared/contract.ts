@@ -28,12 +28,11 @@ const span = {
 
 /**
  * How an element entered the data:
- * - tool-output: structured output of the model tool (Alloy receipt, Quint IR / ITF)
- * - builtin-extractor: this repository's source scanner (scripts/generate_data.py)
+ * - tool-output: structured output of the model tool (Alloy's parser and receipt, Quint IR / ITF)
  * - manual-annotation: hand-written auxiliary data under models/
  */
 const origin = {
-  enum: ["tool-output", "builtin-extractor", "manual-annotation"],
+  enum: ["tool-output", "manual-annotation"],
 } as const;
 
 const source = {
