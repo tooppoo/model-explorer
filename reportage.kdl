@@ -7,7 +7,8 @@ reportage {
   // committed output in expected/ for comparison. Quint comes from the shared node_modules;
   // Java and Alloy from mise.
   workspace {
-    copy "scripts/generate_data.py"
+    copy "scripts/generate-data.ts"
+    copy "src/shared/contract.ts"
     copy "scripts/alloy"
     copy "models"
     copy "public/data" to="expected"

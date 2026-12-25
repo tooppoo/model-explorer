@@ -18,8 +18,7 @@ npm run preview             # serve dist/ locally
 npm run generate:data       # regenerate public/data/*.json from models/ (needs Alloy)
 npm run generate:schemas    # regenerate schemas/*.schema.json from src/shared/contract.ts
 npm run typecheck
-npm test                    # Vitest: data contract, client logic
-npm run test:py             # generator unit and property tests (pip install -r scripts/requirements-dev.txt)
+npm test                    # Vitest: data contract, client logic, generator unit and property tests (generator tests need Alloy)
 npm run test:cli            # reportage: generator CLI end to end, incl. regenerating the committed data (needs Alloy)
 npm run test:e2e            # Playwright: the built app, and the dev server with no Solid diagnostics (npx playwright install chromium)
 ```
@@ -28,14 +27,14 @@ The app is a client-side SolidJS 2 application. `dist/` is self-contained, and a
 
 The UI language is fixed per build by `VITE_LOCALE` (`en`, the default, or `ja`; any other value fails the build). Model text — names, comments, source, and the model description — is shown as written.
 
-The generator also takes `--dry-run` (report the changes without writing) and `--format json` (one result envelope). `python3 scripts/generate_data.py --help` lists its exit codes.
+The generator also takes `--dry-run` (report the changes without writing) and `--format json` (one result envelope). `node scripts/generate-data.ts --help` lists its exit codes.
 
 ## Layout
 
 | Path | Responsibility |
 | --- | --- |
 | `models/<id>/` | Model sources, `model.json` (generation settings), manual correspondences |
-| `scripts/generate_data.py` | Runs the model tools, extracts the structure, writes `public/data/` |
+| `scripts/generate-data.ts` | Runs the model tools, extracts the structure, writes `public/data/` |
 | `tests/cli/`, `reportage.kdl` | reportage scenarios for the generator CLI, each run on a copy of the project in its own workspace |
 | `public/data/` | Generated display JSON (committed; `npm run test:cli` checks that regeneration reproduces it) |
 | `src/shared/contract.ts` | Authoritative JSON Schemas of the display data and the types derived from them |

@@ -1,7 +1,7 @@
 document file {
   title "Data generator CLI"
   description ```
-    End-to-end behaviour of scripts/generate_data.py. Every case runs the generator
+    End-to-end behaviour of scripts/generate-data.ts. Every case runs the generator
     on a copy of the project inside the case workspace, so the repository is never
     written. Cases that generate data need the Alloy CLI (ALLOY_BIN or alloy on PATH),
     a JDK's java on PATH, and `npm ci` for Quint.
@@ -9,7 +9,7 @@ document file {
 }
 
 case "help describes the options without running any tool" {
-  $ ALLOY_BIN=/nonexistent python3 scripts/generate_data.py --help
+  $ ALLOY_BIN=/nonexistent node scripts/generate-data.ts --help
   assert {
     exit 0
     stdout text contains "--format {text,json}"
@@ -28,7 +28,7 @@ case "help describes the options without running any tool" {
 }
 
 case "an unknown output format is a usage error" {
-  $ python3 scripts/generate_data.py --format yaml
+  $ node scripts/generate-data.ts --format yaml
   assert {
     exit 2
     stdout empty
@@ -37,7 +37,7 @@ case "an unknown output format is a usage error" {
 }
 
 case "a missing Alloy CLI is a recoverable environment error in one JSON envelope" {
-  $ ALLOY_BIN=/nonexistent python3 scripts/generate_data.py --format json
+  $ ALLOY_BIN=/nonexistent node scripts/generate-data.ts --format json
   assert {
     exit 4
     stdout empty
@@ -63,7 +63,7 @@ case "an unsupported Alloy construct stops generation with its source location" 
     fun f: A { A }
     ```
   write <"models/broken/m.qnt"> "module m {}\n"
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 3
     stdout empty
@@ -92,7 +92,7 @@ case "an @label naming no variant stops generation at its line" {
       action step = s' = Loaned
     }
     ```
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 3
     stdout empty
@@ -105,7 +105,7 @@ case "an @label naming no variant stops generation at its line" {
 }
 
 case "generating into an empty project reproduces the committed data" {
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 0
     stderr empty
@@ -119,18 +119,18 @@ case "generating into an empty project reproduces the committed data" {
 }
 
 case "regenerating unchanged models changes nothing" {
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 0
     ignore stdout reason "setup run; the case that generates into an empty project checks what it writes"
   }
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 0
     stdout text equals "up to date: 3 files\n"
     stderr empty
   }
-  $ python3 scripts/generate_data.py --dry-run --format json
+  $ node scripts/generate-data.ts --dry-run --format json
   assert {
     exit 0
     stderr empty
@@ -142,13 +142,13 @@ case "regenerating unchanged models changes nothing" {
 }
 
 case "a dry run reports a changed model without writing" {
-  $ python3 scripts/generate_data.py
+  $ node scripts/generate-data.ts
   assert {
     exit 0
     ignore stdout reason "setup run; the case that generates into an empty project checks what it writes"
   }
   $ printf '\n// edited\n' >> models/library-lending/library_lending.als
-  $ python3 scripts/generate_data.py --dry-run --format json
+  $ node scripts/generate-data.ts --dry-run --format json
   assert {
     exit 0
     stderr empty

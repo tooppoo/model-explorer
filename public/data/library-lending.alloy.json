@@ -10,7 +10,7 @@
     "content": "module library_lending\n\n// 図書館の貸出：構造モデル。\n\n// @label 会員\n// 蔵書を借りられる、登録済みの図書館会員。\nsig Member {}\n\n// @label 書誌\n// 本のタイトル。1 つの書誌に複数の蔵書がありうる。\nsig Book {}\n\n// @label 蔵書\n// 貸し出せる、物理的な 1 冊。\nsig Copy {\n  // @label 書誌\n  // この蔵書が属する書誌。\n  book: one Book\n}\n\n// @label 貸出\n// 進行中の貸出：1 人の会員が 1 冊の蔵書を持っている。\nsig Loan {\n  // @label 借り手\n  member: one Member,\n  // @label 貸出中の蔵書\n  copy: one Copy\n}\n\n// @label 同じ蔵書の二重貸出はない\n// 同じ蔵書が同時に 2 回貸し出されることはない。\nfact NoDuplicateLoan {\n  all c: Copy | lone l: Loan | l.copy = c\n}\n\n// @label 貸出可能\n// どの貸出も参照していない蔵書は貸出可能。\npred available[c: Copy] {\n  no l: Loan | l.copy = c\n}\n\n// @label 借りている\n// 会員 m が蔵書 c を今借りている。\npred holds[m: Member, c: Copy] {\n  some l: Loan | l.member = m and l.copy = c\n}\n\n// @label 二重貸出がない\n// 異なる 2 つの貸出が同じ蔵書を参照することはない。\nassert NoDoubleLending {\n  all disj l1, l2: Loan | l1.copy != l2.copy\n}\n\n// @label 会員 1 人につき 1 冊まで\n// 成り立たないことが想定どおり（下の `expect 1`）。会員ごとの貸出上限を\n// モデル化していないので、Alloy は反例を報告する。\nassert AtMostOneCopyPerMember {\n  all m: Member | lone l: Loan | l.member = m\n}\n\n// @label 貸出可能な蔵書がある\nrun available for 3 expect 1\n\n// @label 蔵書を借りている会員がいる\nrun holds for 3 expect 1\n\n// @label 二重貸出がないことを確認\ncheck NoDoubleLending for 4 expect 0\n\n// @label 1 人 1 冊までを確認（反例が出る想定）\ncheck AtMostOneCopyPerMember for 3 expect 1\n"
   },
   "generation": {
-    "generator": "scripts/generate_data.py",
+    "generator": "scripts/generate-data.ts",
     "tools": [
       {
         "name": "alloy",
