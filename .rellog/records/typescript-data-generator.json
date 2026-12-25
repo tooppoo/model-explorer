@@ -1,7 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "typescript-data-generator",
-  "revision": 1,
+  "revision": 2,
   "intent": "Write the data generator in the same language as the rest of the project and drop Python from the toolchain",
-  "outcome": "The data generator is scripts/generate-data.ts, run by Node with no build step and typed by the display data contract. Its command line, exit codes, JSON envelope and generated data are unchanged apart from the generator path recorded in the data; option names can no longer be abbreviated. Its unit and property tests run in Vitest with fast-check, and Python, its test dependencies and its CI setup are gone"
+  "outcome": "The data generator is scripts/generate-data.ts, run by Node with no build step and typed by the display data contract. Its command line, exit codes, JSON envelope and generated data are unchanged apart from the generator path recorded in the data; option names can no longer be abbreviated. Its unit and property tests run in Vitest with fast-check, and Python, its test dependencies and its CI setup are gone",
+  "sources": [
+    "pr:17"
+  ]
 }
