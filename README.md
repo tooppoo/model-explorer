@@ -1,4 +1,4 @@
-# model-explorer
+# rhizome
 
 A web application for browsing formal models graphically and interactively. Models are analysed ahead of time. The browser reads the generated JSON and needs no model checker at view time.
 
