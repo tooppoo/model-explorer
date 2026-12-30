@@ -17,6 +17,7 @@ export const ja: Messages = {
     loadingManifest: "モデル一覧を読み込み中…",
     loadingView: (what) => `${what}を読み込み中…`,
     noData: (what) => `このモデルには${what}のデータがありません。`,
+    unknownModel: (id) => `モデル ${id} はモデル一覧にありません。次のモデルを開けます:`,
     noModels: "モデル一覧にモデルがありません。npm run generate:data を実行してください。",
     couldNotLoad: (what) => `${what}を読み込めませんでした。`,
     unexpected: (error) => `予期しないエラー: ${error}`,

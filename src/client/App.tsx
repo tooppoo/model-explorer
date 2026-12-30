@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Errored, For, Loading, Match, Show, Switch } from "solid-js";
+import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { ModelManifest, ViewKind } from "../shared/contract";
 import { parseAlloyView, parseManifest, parseQuintView } from "../shared/validate";
@@ -55,7 +55,6 @@ function ViewSlot<T>(props: { what: string; result: Loaded<T> | undefined; child
 
 export function App() {
   const explorer = createExplorer();
-  const [modelId, setModelId] = createSignal<string | null>(null);
 
   // Async memos: each read below suspends until its fetch lands; <Loading> shows the fallback meanwhile.
   const manifest = createMemo(() => loadJson(dataUrl("manifest.json"), parseManifest));
@@ -63,7 +62,10 @@ export function App() {
     const m = manifest();
     return m.ok ? m.data.models : [];
   };
-  const model = createMemo(() => models().find((x) => x.id === modelId()) ?? models()[0]);
+  const model = createMemo(() => {
+    const id = explorer.model();
+    return id === null ? models()[0] : models().find((x) => x.id === id);
+  });
   const alloy = createMemo(() => {
     const file = model()?.views.alloy;
     return file ? loadJson(dataUrl(file), parseAlloyView) : undefined;
@@ -120,17 +122,33 @@ export function App() {
         <Loading fallback={<p class="empty">{t.load.loadingManifest}</p>}>
           <Switch>
             <Match when={manifestFailure()}>{(r) => <LoadError what={t.load.manifest} result={r()} />}</Match>
-            <Match when={!model()}>
+            <Match when={!models().length}>
               <p class="empty" role="status">
                 {t.load.noModels}
               </p>
+            </Match>
+            <Match when={!model()}>
+              <div class="error" role="alert">
+                {t.load.unknownModel(explorer.model() ?? "")}
+                <ul>
+                  <For each={models()}>
+                    {(x) => (
+                      <li>
+                        <button type="button" class="link" onClick={() => explorer.switchModel(x.id)}>
+                          {x.title}
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </div>
             </Match>
             <Match when={model()}>
               {(m) => (
                 <>
                   <div class="model-bar">
                     <Show when={models().length > 1} fallback={<strong class="model-title">{m().title}</strong>}>
-                      <select aria-label={t.modelSelect} value={m().id} onChange={(e) => setModelId(e.currentTarget.value)}>
+                      <select aria-label={t.modelSelect} value={m().id} onChange={(e) => explorer.switchModel(e.currentTarget.value)}>
                         <For each={models()}>{(x) => <option value={x.id}>{x.title}</option>}</For>
                       </select>
                     </Show>

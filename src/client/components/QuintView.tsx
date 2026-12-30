@@ -15,9 +15,9 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
   const nodes = createMemo<GraphNode[]>(() =>
     props.data.states.map((s) => ({
       id: s.id,
-      title: s.label,
+      title: s.labelLines[0] ?? s.label,
       tag: s.initial ? t.graph.tagInitial : undefined,
-      lines: [],
+      lines: s.labelLines.slice(1),
     })),
   );
   const edges = createMemo<GraphEdge[]>(() =>

@@ -18,6 +18,7 @@ export const en = {
     loadingManifest: "Loading manifest…",
     loadingView: (what: string) => `Loading ${what}…`,
     noData: (what: string) => `This model has no ${what} data.`,
+    unknownModel: (id: string) => `The manifest has no model ${id}. Models you can open:`,
     noModels: "The manifest lists no models. Run npm run generate:data.",
     couldNotLoad: (what: string) => `Could not load ${what}.`,
     unexpected: (error: string) => `Unexpected error: ${error}`,

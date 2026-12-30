@@ -1,4 +1,4 @@
-import { createSignal, createStore, onCleanup } from "solid-js";
+import { createSignal, createStore, onCleanup, untrack } from "solid-js";
 import type {
   AlloyCommand,
   AlloyParagraph,
@@ -169,24 +169,26 @@ export function quintHighlight(d: QuintViewData, id: string | null): Set<string>
 // -------------------------------------------------------- selection state
 
 export interface Location {
+  /** The model's id, or null for the first model in the manifest. */
+  model: string | null;
   view: ViewKind;
   id: string | null;
 }
 
 const VIEW_KINDS: readonly ViewKind[] = ["alloy", "quint"];
 
-/** The URL hash of a location, e.g. `#view=quint&sel=state%3A2`. */
+/** The URL hash of a location, e.g. `#model=library-lending&view=quint&sel=state%3A2`. */
 export function locationHash(l: Location): string {
-  const q = new URLSearchParams({ view: l.view });
+  const q = new URLSearchParams({ ...(l.model === null ? {} : { model: l.model }), view: l.view });
   if (l.id !== null) q.set("sel", l.id);
   return `#${q}`;
 }
 
-/** The location a URL hash names. An unknown view falls back to the first; ids are checked by the views. */
+/** The location a URL hash names. An unknown view falls back to the first; model and element ids are checked against the data. */
 export function parseLocationHash(hash: string): Location {
   const q = new URLSearchParams(hash.replace(/^#/, ""));
   const view = VIEW_KINDS.find((v) => v === q.get("view")) ?? VIEW_KINDS[0]!;
-  return { view, id: q.get("sel") || null };
+  return { model: q.get("model") || null, view, id: q.get("sel") || null };
 }
 
 /**
@@ -223,10 +225,11 @@ export function browserHistory(win: Window = window): HistoryPort {
   };
 }
 
-/** Active view and per-view selection, kept in step with session history. */
+/** Active model and view, and the model's selection per view, kept in step with session history. */
 export function createExplorer(history: HistoryPort = browserHistory()) {
   const start = history.current();
   if (start.position === null) history.replace(start.location, 0);
+  const [model, setModel] = createSignal<string | null>(start.location.model);
   const [view, setView] = createSignal<ViewKind>(start.location.view);
   const [selection, setSelection] = createStore<Record<ViewKind, string | null>>({
     alloy: null,
@@ -238,13 +241,17 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
   const [place, setPlace] = createSignal({ position: startPosition, last: startPosition });
 
   const show = (l: Location) => {
+    const sameModel = l.model === untrack(model);
+    setModel(l.model);
     setView(l.view);
     setSelection((s) => {
+      // Element ids are only unique within a model, so a selection does not carry over to another one.
+      if (!sameModel) s.alloy = s.quint = null;
       s[l.view] = l.id;
     });
   };
   const go = (to: Location) => {
-    if (view() === to.view && selection[to.view] === to.id) return;
+    if (model() === to.model && view() === to.view && selection[to.view] === to.id) return;
     const position = place().position + 1;
     history.push(to, position);
     setPlace({ position, last: position });
@@ -265,13 +272,17 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
   onCleanup(stop);
 
   return {
+    /** The active model's id, or null for the first model in the manifest. */
+    model,
     view,
     selected: (v: ViewKind) => selection[v],
     /** Select an element in the active view (null clears). */
-    select: (id: string | null) => go({ view: view(), id }),
+    select: (id: string | null) => go({ model: model(), view: view(), id }),
     /** Follow a reference, possibly into the other view. */
-    navigate: (v: ViewKind, id: string) => go({ view: v, id }),
-    switchView: (v: ViewKind) => go({ view: v, id: selection[v] }),
+    navigate: (v: ViewKind, id: string) => go({ model: model(), view: v, id }),
+    switchView: (v: ViewKind) => go({ model: model(), view: v, id: selection[v] }),
+    /** Open another model in the active view, with nothing selected. */
+    switchModel: (id: string) => go({ model: id, view: view(), id: null }),
     canGoBack: () => place().position > 0,
     canGoForward: () => place().position < place().last,
     back: () => history.back(),
