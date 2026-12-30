@@ -1,0 +1,68 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// rhizome's own specification (specs/association), opened as the second model.
+const TITLE = "rhizome の関連付け";
+const detail = (page: Page) => page.getByRole("complementary", { name: "Details" });
+const alloyList = (page: Page) => page.getByRole("navigation", { name: "Alloy elements" });
+const quintList = (page: Page) => page.getByRole("navigation", { name: "Quint elements" });
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Model" }).selectOption(TITLE);
+  await expect(page.locator('g.node[data-id="sig:Association"]')).toBeVisible();
+});
+
+test("structure, constraints and bounded outcomes can be read", async ({ page }) => {
+  await page.locator('g.node[data-id="sig:Association"]').click();
+  await expect(detail(page).getByRole("heading", { name: "関連付け", exact: true })).toBeVisible();
+  await expect(detail(page)).toContainText("関連付け.左の端点: one 参照");
+
+  await alloyList(page).getByRole("button", { name: "指す先のない端点を検出" }).click();
+  await expect(detail(page).locator(".detail-header")).toContainText("as expected");
+  await alloyList(page).getByRole("button", { name: "参照解決の一意性を確認" }).click();
+  await expect(detail(page).locator(".detail-header")).toContainText("no counterexample within scope");
+  await alloyList(page).getByRole("button", { name: "到達可能性は関連付けではない（反例が出る想定）" }).click();
+  await expect(detail(page).getByRole("heading", { name: /Counterexample/ })).toBeVisible();
+});
+
+test("states, observed transitions and sampled invariants can be read", async ({ page }) => {
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  await quintList(page).getByRole("button", { name: "選択中の要素は解決する" }).click();
+  await expect(detail(page).locator(".detail-header")).toContainText("no violation in 2000 samples");
+
+  for (const action of ["モデルを読み込む", "関連付けを読み込む", "要素を選ぶ", "リンクを開く", "関連を辿る"]) {
+    await quintList(page).getByRole("button", { name: action, exact: true }).click();
+    expect(await detail(page).locator("table.transitions tbody tr").count(), action).toBeGreaterThan(0);
+  }
+});
+
+test("a declared correspondence leads to the other view and back", async ({ page }) => {
+  await alloyList(page).getByRole("button", { name: "pred 端点は解決する" }).click();
+  await expect(detail(page)).toContainText("manual · unverified");
+  await detail(page).getByRole("button", { name: "quint: action:loadAssociations" }).click();
+  await expect(detail(page).getByRole("heading", { name: "関連付けを読み込む", exact: true })).toBeVisible();
+  await detail(page).getByRole("button", { name: "alloy: pred:endpointsResolve" }).click();
+  await expect(detail(page).getByRole("heading", { name: "端点は解決する", exact: true })).toBeVisible();
+});
+
+test("the URL keeps the model, and a selection never moves to another model's element", async ({ page }) => {
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  // Both models declare action:init.
+  await quintList(page).getByRole("button", { name: "初期化 (init)" }).click();
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Model" })).toHaveValue("rhizome-association");
+  await expect(detail(page)).toContainText("何も読み込まれておらず、何も選択されていない。");
+
+  await page.getByRole("combobox", { name: "Model" }).selectOption("図書館の貸出");
+  await expect(detail(page).getByRole("heading", { name: "図書館の貸出 — state transitions" })).toBeVisible();
+  await page.goBack();
+  await expect(detail(page)).toContainText("何も読み込まれておらず、何も選択されていない。");
+});
+
+test("a link to an unknown model is reported and offers the known ones", async ({ page }) => {
+  await page.goto("/#model=no-such-model&view=alloy&sel=sig%3ACopy");
+  await expect(page.getByRole("alert")).toContainText("no-such-model");
+  await expect(page.locator("g.node")).toHaveCount(0);
+  await page.getByRole("alert").getByRole("button", { name: TITLE }).click();
+  await expect(page.locator('g.node[data-id="sig:Association"]')).toBeVisible();
+});

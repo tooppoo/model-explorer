@@ -11,6 +11,7 @@ reportage {
     copy "src/shared/contract.ts"
     copy "scripts/alloy"
     copy "models"
+    copy "specs"
     copy "public/data" to="expected"
     symlink "node_modules"
   }

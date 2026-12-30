@@ -1,0 +1,12 @@
+[
+  { "alloy": "sig:Model", "quint": "var:models", "label": "モデルは読み込まれて初めて参照の解決先になる" },
+  { "alloy": "sig:Association", "quint": "var:associations", "label": "関連付けはファイル単位で読み込む" },
+  { "alloy": "sig:Reference", "quint": "var:selection", "label": "選択は要素そのものではなく参照を保持する" },
+  { "alloy": "pred:uniqueElementIds", "quint": "action:loadModel", "label": "要素識別子が重複するモデルは読み込まない" },
+  { "alloy": "pred:endpointsResolve", "quint": "action:loadAssociations", "label": "解決しない端点を含むファイルは読み込まない" },
+  { "alloy": "pred:associated", "quint": "action:follow", "label": "宣言された関連付けだけを、どちらの端点からも辿る" },
+  { "alloy": "pred:resolves", "quint": "action:selectElement", "label": "選べるのは解決する参照だけ" },
+  { "alloy": "pred:resolves", "quint": "inv:focusResolves", "label": "選択中として扱う参照は解決する" },
+  { "alloy": "pred:danglingEndpoint", "quint": "inv:unresolvedDoesNotResolve", "label": "指す先のない参照を有効な参照として扱わない" },
+  { "alloy": "assert:ResolutionIsUnique", "quint": "inv:resolutionIsUnique", "label": "参照は高々 1 つの要素に解決する" }
+]

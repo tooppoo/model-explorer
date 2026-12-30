@@ -54,7 +54,7 @@ case "a missing Alloy CLI is a recoverable environment error in one JSON envelop
 }
 
 case "an unsupported Alloy construct stops generation with its source location" {
-  $ rm -r models/library-lending
+  $ rm -r models/library-lending specs
   write <"models/broken/model.json"> ```
     {"id": "broken", "title": "Broken", "description": "", "alloy": {"source": "m.als"}, "quint": {"source": "m.qnt"}}
     ```
@@ -76,7 +76,7 @@ case "an unsupported Alloy construct stops generation with its source location" 
 }
 
 case "an @label naming no variant stops generation at its line" {
-  $ rm -r models/library-lending
+  $ rm -r models/library-lending specs
   write <"models/labels/model.json"> ```
     {"id": "labels", "title": "Labels", "description": "", "alloy": {"source": "m.als"},
      "quint": {"source": "m.qnt", "init": "init", "step": "step", "invariants": [],
@@ -104,6 +104,20 @@ case "an @label naming no variant stops generation at its line" {
   }
 }
 
+case "two models with one id stop generation instead of overwriting each other" {
+  $ cp -r models/library-lending specs/copy
+  $ node scripts/generate-data.ts
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[CONFIG_INVALID] (specs/copy/model.json)"
+    stderr text contains "Model id 'library-lending' is already used by models/library-lending."
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
 case "generating into an empty project reproduces the committed data" {
   $ node scripts/generate-data.ts
   assert {
@@ -111,14 +125,19 @@ case "generating into an empty project reproduces the committed data" {
     stderr empty
     stdout text contains "changed: public/data/library-lending.alloy.json (created)"
     stdout text contains "changed: public/data/library-lending.quint.json (created)"
+    stdout text contains "changed: public/data/rhizome-association.alloy.json (created)"
+    stdout text contains "changed: public/data/rhizome-association.quint.json (created)"
     stdout text contains "changed: public/data/manifest.json (created)"
     file <"public/data/library-lending.alloy.json"> bytes equals <"expected/library-lending.alloy.json">
     file <"public/data/library-lending.quint.json"> bytes equals <"expected/library-lending.quint.json">
+    file <"public/data/rhizome-association.alloy.json"> bytes equals <"expected/rhizome-association.alloy.json">
+    file <"public/data/rhizome-association.quint.json"> bytes equals <"expected/rhizome-association.quint.json">
     file <"public/data/manifest.json"> bytes equals <"expected/manifest.json">
   }
 }
 
 case "regenerating unchanged models changes nothing" {
+  $ rm -r specs
   $ node scripts/generate-data.ts
   assert {
     exit 0
@@ -142,6 +161,7 @@ case "regenerating unchanged models changes nothing" {
 }
 
 case "a dry run reports a changed model without writing" {
+  $ rm -r specs
   $ node scripts/generate-data.ts
   assert {
     exit 0

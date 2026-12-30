@@ -255,6 +255,12 @@ describe("state labels", () => {
     expect(labelText(label(values))).toBe("本1: 貸出中(会員2) · 本2: Available");
   });
 
+  it("shows record fields like other values, with variants inside them by display name", () => {
+    const label = stateLabeler(["selection"], { selection: null }, { Focused: "選択中", Loaned: "貸出中" });
+    const record = { element: "本1", line: { "#bigint": "2" }, status: variant("Loaned") };
+    expect(label({ selection: { tag: "Focused", value: record } })).toEqual([["selection=選択中({element: 本1, line: 2, status: 貸出中})"]]);
+  });
+
   it("marks a missing entry when other values exist", () => {
     const label = stateLabeler(["a", "b", "c"], { a: "K", b: "K", c: "K" });
     expect(label({ a: { "#map": [["k", "A"]] }, b: { "#map": [] }, c: { "#map": [["k", "C"]] } })).toEqual([["k: A(-, C)"]]);

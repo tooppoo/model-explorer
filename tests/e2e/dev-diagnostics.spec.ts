@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Runs against the Vite dev server, where Solid reports reactivity mistakes
 // (e.g. STRICT_READ_UNTRACKED) as console warnings. Any warning or error fails.
-test("browsing both views emits no Solid diagnostics or errors", async ({ page }) => {
+test("browsing both views and switching models emits no Solid diagnostics or errors", async ({ page }) => {
   const messages: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "warning" || m.type() === "error") messages.push(`${m.type()}: ${m.text()}`);
@@ -27,6 +27,9 @@ test("browsing both views emits no Solid diagnostics or errors", async ({ page }
   await detail.getByRole("button", { name: "alloy: pred:available" }).click();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(detail.getByRole("heading", { name: "貸出可能", exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Model" }).selectOption("rhizome の関連付け");
+  await page.locator('g.node[data-id="sig:Association"]').click();
+  await expect(detail.getByRole("heading", { name: "関連付け", exact: true })).toBeVisible();
 
   expect(messages).toEqual([]);
 });

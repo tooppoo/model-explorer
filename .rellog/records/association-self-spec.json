@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "association-self-spec",
+  "revision": 1,
+  "intent": "Specify rhizome's own association mechanism formally and browse that specification in rhizome itself, to learn what later cross-model checks need",
+  "outcome": "specs/association holds an Alloy model of identifiers, reference resolution, endpoints and provenance, and a Quint model of loading, reloading, selecting and following associations, with hand-declared correspondences between them. The explorer lists it after the library lending sample. The generator reads specs/ as well as models/, stops when two models share an id, and can show fewer traces than it samples for invariants (simulation.traces). The URL hash now names the model, so reloads, history and shared links keep it, and a link to an unknown model is reported. Quint state nodes show one line per state entry",
+  "sources": [
+    "issue:23"
+  ]
+}

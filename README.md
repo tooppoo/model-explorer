@@ -5,7 +5,7 @@ A web application for browsing formal models graphically and interactively. Mode
 - **Structure view (Alloy)**: signatures, relations with multiplicities, facts, predicates, assertions, and command outcomes with their counterexamples or instances.
 - **State-transition view (Quint)**: state variables, actions with preconditions and updates, invariants with their sampled-check outcomes, and the state graph observed in simulation.
 
-The sample model is a library lending system in `models/library-lending/`.
+The sample model is a library lending system in `models/library-lending/`. rhizome's own specification, of how it refers to and associates model elements, is in [`specs/association/`](specs/association/README.md) and is browsed the same way: run `npm run dev` and pick it from the model list, or open `#model=rhizome-association`.
 
 ## Commands
 
@@ -15,15 +15,16 @@ npm ci                      # install
 npm run dev                 # Vite dev server with the committed data (http://localhost:5173)
 npm run build               # static client into dist/ (includes data/); VITE_LOCALE=ja npm run build for Japanese
 npm run preview             # serve dist/ locally
-npm run generate:data       # regenerate public/data/*.json from models/ (needs Alloy)
+npm run generate:data       # regenerate public/data/*.json from models/ and specs/ (needs Alloy)
 npm run generate:schemas    # regenerate schemas/*.schema.json from src/shared/contract.ts
 npm run typecheck
 npm test                    # Vitest: data contract, client logic, generator unit and property tests (generator tests need Alloy)
+npm run test:spec           # Quint scenarios of rhizome's own specification
 npm run test:cli            # reportage: generator CLI end to end, incl. regenerating the committed data (needs Alloy)
 npm run test:e2e            # Playwright: the built app, and the dev server with no Solid diagnostics (npx playwright install chromium)
 ```
 
-The app is a client-side SolidJS 2 application. `dist/` is self-contained, and any static file server can serve it, because the client fetches `data/*.json` relative to the page. The URL hash records the active view and selection (for example `#view=quint&sel=state%3A2`), so browser back and forward, reloads and shared links show the same element.
+The app is a client-side SolidJS 2 application. `dist/` is self-contained, and any static file server can serve it, because the client fetches `data/*.json` relative to the page. The URL hash records the model, the active view and the selection (for example `#model=library-lending&view=quint&sel=state%3A2`; without `model`, the first model), so browser back and forward, reloads and shared links show the same element.
 
 The UI language is fixed per build by `VITE_LOCALE` (`en`, the default, or `ja`; any other value fails the build). Model text — names, comments, source, and the model description — is shown as written.
 
@@ -33,7 +34,8 @@ The generator also takes `--dry-run` (report the changes without writing) and `-
 
 | Path | Responsibility |
 | --- | --- |
-| `models/<id>/` | Model sources, `model.json` (generation settings), manual correspondences |
+| `models/<name>/` | Sample models: sources, `model.json` (generation settings), manual correspondences |
+| `specs/<name>/` | rhizome's own specifications, in the same form as the samples |
 | `scripts/generate-data.ts` | Runs the model tools, extracts the structure, writes `public/data/` |
 | `tests/cli/`, `reportage.kdl` | reportage scenarios for the generator CLI, each run on a copy of the project in its own workspace |
 | `public/data/` | Generated display JSON (committed; `npm run test:cli` checks that regeneration reproduces it) |
@@ -50,7 +52,7 @@ Each element carries an `origin`:
 - `tool-output`: structured output of the model tool.
   - Alloy: Alloy's parser, run through `scripts/alloy/AlloyStructure.java`, gives signatures, fields, multiplicities, `extends`, source spans, paragraphs, and the references they resolve to. The `alloy exec` receipt gives command outcomes and instances.
   - Quint: `quint parse` IR with source map, and ITF traces from `quint run --mbt`.
-- `manual-annotation`: `models/<id>/correspondences.manual.json`.
+- `manual-annotation`: the correspondences file named in `model.json`.
 
 Each result says what kind of evidence it is:
 
@@ -67,7 +69,7 @@ The data contains no formal proofs and no synthetic data.
 
 The explorer shows Alloy signatures with optional `abstract`/`one`/`lone`/`some` and `extends`, fields of the form `name: [one|lone|some|set] Sig` where `Sig` is declared in the same file, `fact`, `pred`, `assert`, and `run`/`check` commands. Generation stops with `MODEL_UNSUPPORTED_CONSTRUCT` and the source line at anything else: `fun`, `open`, `let`, `enum`, subset (`in`) or mutable (`var`) signatures, mutable fields, signature facts, and relational field types. A model that Alloy itself rejects stops generation with `TOOL_FAILED` and Alloy's message.
 
-A Quint model is one module per file. `model.json` names its `init` and `step` actions, its invariants, and the simulation settings. Steps are attributed to the top-level actions recorded in `mbt::actionTaken`.
+A Quint model is one module per file. `model.json` names its `init` and `step` actions, its invariants, and the simulation settings. Invariants are checked on `maxSamples` samples; `traces`, when given, limits the state graph to that many. Steps are attributed to the top-level actions recorded in `mbt::actionTaken`.
 
 ## Descriptions and display names
 
@@ -87,7 +89,7 @@ type CopyStatus = Available | Loaned
 
 ## Adding a model
 
-1. Create `models/<id>/` with an `.als` file, a `.qnt` file, and a `model.json` like `models/library-lending/model.json`.
+1. Create `models/<name>/` with an `.als` file, a `.qnt` file, and a `model.json` like `models/library-lending/model.json`. Its `id` must differ from every other model's.
 2. Optionally add a correspondences file, using element ids as they appear in the generated JSON (for example `sig:Copy`, `var:status`).
 3. Run `npm run generate:data` and commit `public/data/`.
 

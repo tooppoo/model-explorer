@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Generate Model Explorer display JSON from the models under models/.
+ * Generate Model Explorer display JSON from the models under models/ and specs/.
  *
- * For every models/<id>/model.json this runs the model tools, extracts the
+ * For every <root>/<name>/model.json this runs the model tools, extracts the
  * structure, and writes public/data/<id>.alloy.json, public/data/<id>.quint.json
  * and public/data/manifest.json.
  *
@@ -16,7 +16,7 @@
  *            guards/updates, spans. `quint run --mbt` ITF traces (tool-output):
  *            observed states and transitions. `quint run --invariant` per
  *            invariant: sampled-check outcome.
- *   Manual - models/<id>/<correspondences file>: hand-declared correspondences.
+ *   Manual - <root>/<name>/<correspondences file>: hand-declared correspondences.
  *
  * Exit codes are listed by --help. Runs on Node's own TypeScript support with no
  * dependencies; Alloy's parser runs on the JDK named in mise.toml.
@@ -47,6 +47,8 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const GENERATOR = "scripts/generate-data.ts";
+/** Directories whose subdirectories each hold one model, in the order the explorer lists them. */
+const MODEL_ROOTS = ["models", "specs"];
 const ENVELOPE_VERSION = "1";
 
 type Category = "usage" | "input" | "environment" | "filesystem" | "internal";
@@ -481,7 +483,8 @@ interface ModelConfig {
     init: string;
     step: string;
     invariants: string[];
-    simulation: { seed: string | number; maxSamples: number; maxSteps: number };
+    /** `traces`: how many samples to show as the state graph; every sample when omitted. */
+    simulation: { seed: string | number; maxSamples: number; maxSteps: number; traces?: number };
   };
   correspondences?: string;
 }
@@ -759,6 +762,7 @@ function compactItf(v: Json, variants: Record<string, string> = {}): string {
       const tag = Object.hasOwn(variants, v.tag) ? variants[v.tag] : v.tag;
       return isUnit(v.value) ? tag : `${tag}(${compactItf(v.value, variants)})`;
     }
+    if (!("#bigint" in v || "#unserializable" in v)) return `{${Object.entries(v).map(([k, x]) => `${k}: ${compactItf(x, variants)}`).join(", ")}}`;
   }
   return formatItf(v);
 }
@@ -896,8 +900,9 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
 
   const traceDir = join(workdir, "traces");
   mkdirSync(traceDir);
-  quintRun(quint, path, relPath, sim, qcfg.init, qcfg.step, [
-    "--no-invariant", "--mbt", "--n-traces", String(sim.maxSamples), "--out-itf", join(traceDir, "t_{seq}.itf.json"),
+  const shown: Simulation = { ...sim, maxSamples: sim.traces ?? sim.maxSamples };
+  quintRun(quint, path, relPath, shown, qcfg.init, qcfg.step, [
+    "--no-invariant", "--mbt", "--n-traces", String(shown.maxSamples), "--out-itf", join(traceDir, "t_{seq}.itf.json"),
   ]);
   const traceFiles = readdirSync(traceDir)
     .filter((f) => /^t_.*\.itf\.json$/.test(f))
@@ -946,11 +951,11 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
     simulation: {
       evidence: "observed-execution",
       invocation:
-        `quint run --backend typescript --mbt --no-invariant --seed ${sim.seed} ` +
-        `--max-samples ${sim.maxSamples} --n-traces ${sim.maxSamples} --max-steps ${sim.maxSteps}`,
-      seed: String(sim.seed),
-      maxSamples: sim.maxSamples,
-      maxSteps: sim.maxSteps,
+        `quint run --backend typescript --mbt --no-invariant --seed ${shown.seed} ` +
+        `--max-samples ${shown.maxSamples} --n-traces ${shown.maxSamples} --max-steps ${shown.maxSteps}`,
+      seed: String(shown.seed),
+      maxSamples: shown.maxSamples,
+      maxSteps: shown.maxSteps,
       traceCount: traces.length,
       stepCount: steps,
     },
@@ -1008,16 +1013,32 @@ function withTempDir<T>(build: (dir: string) => T): T {
   }
 }
 
+/** Every model directory with its config. Outputs are named by model id, so ids must differ. */
+function loadConfigs(): [string, ModelConfig][] {
+  const byId = new Map<string, [string, ModelConfig]>();
+  for (const root of MODEL_ROOTS.map((r) => join(ROOT, r)).filter((r) => existsSync(r))) {
+    for (const name of readdirSync(root).sort(compareStrings)) {
+      const configPath = join(root, name, "model.json");
+      if (!existsSync(configPath)) continue;
+      const config = loadConfig(configPath);
+      const other = byId.get(config.id);
+      if (other) {
+        throw new GenerationError(
+          "CONFIG_INVALID", "input", `Model id '${config.id}' is already used by ${rel(other[0])}.`,
+          "Give each model.json its own id.", rel(configPath),
+        );
+      }
+      byId.set(config.id, [dirname(configPath), config]);
+    }
+  }
+  return [...byId.values()];
+}
+
 /** Return {relative output path: JSON text} for every model. */
-function generate(modelsDir: string): Record<string, string> {
+function generate(): Record<string, string> {
   const outputs: Record<string, string> = {};
   const manifest: ModelManifest = { contractVersion: CONTRACT_VERSION, models: [] };
-  const configPaths = (existsSync(modelsDir) ? readdirSync(modelsDir).sort(compareStrings) : [])
-    .map((name) => join(modelsDir, name, "model.json"))
-    .filter((p) => existsSync(p));
-  for (const configPath of configPaths) {
-    const config = loadConfig(configPath);
-    const modelDir = dirname(configPath);
+  for (const [modelDir, config] of loadConfigs()) {
     const alloy = withTempDir((tmp) => buildAlloyView(modelDir, config, tmp));
     const quint = withTempDir((tmp) => buildQuintView(modelDir, config, tmp));
     attachCorrespondences(modelDir, config, alloy, quint);
@@ -1076,7 +1097,7 @@ interface Args {
 const USAGE = `usage: ${PROG} [-h] [--format {${FORMATS.join(",")}}] [--dry-run]`;
 const HELP = `${USAGE}
 
-Regenerate public/data/*.json from models/*/model.json using the Alloy and Quint CLIs.
+Regenerate public/data/*.json from ${MODEL_ROOTS.map((r) => `${r}/*/model.json`).join(" and ")} using the Alloy and Quint CLIs.
 
 options:
   -h, --help            show this help message and exit
@@ -1129,7 +1150,7 @@ export function main(argv: string[]): number {
   }
   const written: FileChange[] = [];
   try {
-    const outputs = generate(join(ROOT, "models"));
+    const outputs = generate();
     const changes = planChanges(outputs);
     if (!args.dryRun) {
       for (const change of changes) {

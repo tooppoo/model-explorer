@@ -9,6 +9,15 @@
         "alloy": "library-lending.alloy.json",
         "quint": "library-lending.quint.json"
       }
+    },
+    {
+      "id": "rhizome-association",
+      "title": "rhizome の関連付け",
+      "description": "複数の形式モデルの要素を参照し、明示的に関連付け、辿る仕組み。rhizome 自身の仕様。",
+      "views": {
+        "alloy": "rhizome-association.alloy.json",
+        "quint": "rhizome-association.quint.json"
+      }
     }
   ]
 }
