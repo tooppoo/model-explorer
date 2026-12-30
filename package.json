@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm run test && npm run build",
+    "test:spec": "quint test --backend typescript --seed 0x2e --max-samples 2000 specs/association/association_test.qnt",
     "test:cli": "reportage --fail-on-no-cases"
   },
   "dependencies": {
