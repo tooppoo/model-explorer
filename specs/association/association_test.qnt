@@ -2,12 +2,12 @@
 module association_test {
   import association.* from "./association"
 
-  type Snapshot = { models: ModelId -> LoadState, associations: LoadState }
+  type Snapshot = { elements: ModelId -> List[ElementId], associations: AssociationState }
 
   /// 直前の操作を始める前の読み込み内容。
   var before: Snapshot
 
-  val current: Snapshot = { models: models, associations: associations }
+  val current: Snapshot = { elements: elements, associations: associations }
 
   action explore = any {
     nondet r = REFERENCES.oneOf()
@@ -19,31 +19,31 @@ module association_test {
   }
 
   action bothLoaded = init
-    .then(loadModel("構造", "初版"))
-    .then(loadModel("振る舞い", "初版"))
-    .then(loadAssociations("正常"))
+    .then(loadModel("モデルA", "初版"))
+    .then(loadModel("モデルB", "初版"))
+    .then(loadAssociations("初版"))
 
   run followsAssociationInBothDirectionsTest = bothLoaded
-    .then(selectElement(STRUCTURE_LOAN))
-    .then(follow(BEHAVIOR_LOAN))
-    .expect(selection == Focused(BEHAVIOR_LOAN))
-    .then(follow(STRUCTURE_LOAN))
-    .expect(selection == Focused(STRUCTURE_LOAN))
+    .then(selectElement(A_Y))
+    .then(follow(B_X))
+    .expect(selection == Focused(B_X))
+    .then(follow(A_Y))
+    .expect(selection == Focused(A_Y))
 
   run doesNotFollowWithoutAssociationTest = bothLoaded
-    .then(selectElement(STRUCTURE_COPY))
-    .then(follow(BEHAVIOR_LOAN))
+    .then(selectElement(A_X))
+    .then(follow(A_Y))
     .fail()
 
   run duplicateElementIdRejectsModelTest = bothLoaded
-    .then(loadModel("構造", "重複"))
+    .then(loadModel("モデルA", "重複"))
     .expect(and {
-      models.get("構造") == Rejected,
-      lookup(models, STRUCTURE_COPY) == Set(),
+      elements.get("モデルA") == [],
+      not(resolves(elements, A_X)),
     })
 
   run ambiguousReferenceDoesNotResolveTest = init
-    .expect(not(resolves(Map("構造" -> Loaded("重複")), STRUCTURE_COPY)))
+    .expect(not(resolves(Map("モデルA" -> ["x", "x"]), A_X)))
 
   run missingEndpointRejectsAssociationsTest = bothLoaded
     .then(loadAssociations("欠落"))
@@ -53,7 +53,7 @@ module association_test {
     })
 
   run associationsBeforeModelsAreRejectedTest = init
-    .then(loadAssociations("正常"))
+    .then(loadAssociations("初版"))
     .expect(associations == Rejected)
 
   run unresolvedReferenceCannotBeSelectedTest = bothLoaded
@@ -67,42 +67,49 @@ module association_test {
     .expect(selection == Unresolved(UNKNOWN_MODEL))
 
   run reloadMakesSelectionAndAssociationStaleTest = bothLoaded
-    .then(selectElement(STRUCTURE_LOAN))
-    .then(loadModel("構造", "改版"))
+    .then(selectElement(A_Y))
+    .then(loadModel("モデルA", "改版"))
     .expect(and {
-      selection == Unresolved(STRUCTURE_LOAN),
-      associations == Loaded("正常"),
-      stale == ASSOCIATION_FILES.get("正常"),
+      selection == Unresolved(A_Y),
+      associations == Stale("初版"),
+      declared == ASSOCIATION_FILES.get("初版"),
     })
 
   run staleAssociationCannotBeFollowedTest = bothLoaded
-    .then(selectElement(BEHAVIOR_LOAN))
-    .then(loadModel("構造", "改版"))
-    .expect(selection == Focused(BEHAVIOR_LOAN))
-    .then(follow(STRUCTURE_LOAN))
+    .then(selectElement(B_X))
+    .then(loadModel("モデルA", "改版"))
+    .expect(selection == Focused(B_X))
+    .then(follow(A_Y))
     .fail()
 
+  run resolvedAssociationInStaleFileCanBeFollowedTest = bothLoaded
+    .then(selectElement(B_X))
+    .then(loadModel("モデルA", "改版"))
+    .expect(associations == Stale("初版"))
+    .then(follow(A_X))
+    .expect(selection == Focused(A_X))
+
   run reloadRestoresReferencesTest = bothLoaded
-    .then(selectElement(STRUCTURE_LOAN))
-    .then(loadModel("構造", "改版"))
-    .then(loadModel("構造", "初版"))
+    .then(selectElement(A_Y))
+    .then(loadModel("モデルA", "改版"))
+    .then(loadModel("モデルA", "初版"))
     .expect(and {
-      selection == Focused(STRUCTURE_LOAN),
-      stale == Set(),
+      selection == Focused(A_Y),
+      associations == Valid("初版"),
     })
 
   /// 関連を辿れる状態。初期状態からの無作為な操作だけでは、ここに着くことが少ない。
   action associationSelected = all {
-    models' = SOURCES.keys().mapBy(_ => Loaded("初版")),
-    associations' = Loaded("正常"),
-    selection' = Focused(STRUCTURE_LOAN),
+    associations' = Valid("初版"),
+    selection' = Focused(A_Y),
+    elements' = SOURCES.keys().mapBy(m => SOURCES.get(m).get("初版")),
   }
 
   run explorationKeepsLoadedContentTest = {
     nondet steps = 1.to(10).oneOf()
     any {
-      all { init, before' = { models: Map(), associations: NotLoaded } },
-      all { associationSelected, before' = { models: Map(), associations: NotLoaded } },
+      all { init, before' = { elements: Map(), associations: NotLoaded } },
+      all { associationSelected, before' = { elements: Map(), associations: NotLoaded } },
     }
       .then(steps.reps(_ => all { step, before' = current }))
       .then(all { explore, before' = current })

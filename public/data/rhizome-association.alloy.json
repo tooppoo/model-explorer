@@ -47,8 +47,8 @@
     {
       "localId": "sig:Model",
       "targetView": "quint",
-      "targetId": "var:models",
-      "label": "モデルは読み込まれて初めて参照の解決先になる",
+      "targetId": "var:elements",
+      "label": "モデルは、参照の解決先になる要素識別子の並びとしてだけ現れる",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -56,7 +56,7 @@
       "localId": "sig:Association",
       "targetView": "quint",
       "targetId": "var:associations",
-      "label": "関連付けはファイル単位で読み込む",
+      "label": "関連付けはファイル単位で読み込み、有効か陳腐化かを区別する",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -81,6 +81,22 @@
       "targetView": "quint",
       "targetId": "action:loadAssociations",
       "label": "解決しない端点を含むファイルは読み込まない",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "pred:endpointsResolve",
+      "targetView": "quint",
+      "targetId": "inv:validAssociationsResolve",
+      "label": "有効な関連付けの端点は解決する",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "pred:danglingEndpoint",
+      "targetView": "quint",
+      "targetId": "inv:staleAssociationsDoNotResolve",
+      "label": "指す先を失った端点を含む関連付けを有効として扱わない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },

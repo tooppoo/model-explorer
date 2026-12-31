@@ -754,6 +754,7 @@ export function buildStateGraph(
 /** Short rendering for labels: strings unquoted, variants by tag or by their display name in `variants`. */
 function compactItf(v: Json, variants: Record<string, string> = {}): string {
   if (typeof v === "string") return v;
+  if (Array.isArray(v)) return `[${v.map((x) => compactItf(x, variants)).join(", ")}]`;
   if (isObject(v)) {
     if ("#map" in v) return `{${(v["#map"] as [Json, Json][]).map(([k, x]) => `${compactItf(k, variants)}: ${compactItf(x, variants)}`).join(", ")}}`;
     if ("#set" in v) return `{${(v["#set"] as Json[]).map((x) => compactItf(x, variants)).join(", ")}}`;
@@ -779,18 +780,23 @@ export function labelText(groups: string[][]): string {
  * the other variables' values in parentheses (`c1: Loaned(m2)`); a missing
  * entry is shown as `-`, and the parentheses are omitted when every other
  * variable lacks the key. Each other variable is a group of its own, with
- * the entry `name=value`.
+ * the entry `name=value`. Groups keep the declaration order of their first
+ * variables.
  */
 export function stateLabeler(varNames: string[], keyTypes: Record<string, string | null>, variants: Record<string, string> = {}): StateLabeler {
   const groups = new Map<string, string[]>();
   for (const name of varNames) {
-    const keyType = keyTypes[name];
-    if (keyType) groups.set(keyType, [...(groups.get(keyType) ?? []), name]);
+    const group = keyTypes[name] || `var:${name}`;
+    groups.set(group, [...(groups.get(group) ?? []), name]);
   }
 
   return (values) => {
     const parts: string[][] = [];
     for (const names of groups.values()) {
+      if (!keyTypes[names[0]]) {
+        parts.push(names.map((n) => `${n}=${compactItf(values[n], variants)}`));
+        continue;
+      }
       const maps = names.map((n) => {
         const entries = (isObject(values[n]) ? (values[n]["#map"] as [Json, Json][] | undefined) : undefined) ?? [];
         return new Map(entries.map(([k, x]) => [canonical(k), [k, x] as const]));
@@ -804,7 +810,6 @@ export function stateLabeler(varNames: string[], keyTypes: Record<string, string
       });
       parts.push(entries.length ? entries : [`${names.join(", ")}: empty`]);
     }
-    for (const n of varNames) if (!keyTypes[n]) parts.push([`${n}=${compactItf(values[n], variants)}`]);
     return parts;
   };
 }
@@ -854,7 +859,9 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
 
   require(qcfg.init, "init action");
   require(qcfg.step, "step action");
-  const varDecls = module.declarations.filter((d) => d.kind === "var");
+  const varDecls = module.declarations
+    .filter((d) => d.kind === "var")
+    .sort((a, b) => sm.span(a).startLine - sm.span(b).startLine);
   const variables: QuintVariable[] = varDecls.map((d) => {
     const span = sm.span(d);
     const varDoc = doc(span.startLine);

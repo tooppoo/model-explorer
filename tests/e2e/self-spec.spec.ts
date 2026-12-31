@@ -36,6 +36,15 @@ test("states, observed transitions and sampled invariants can be read", async ({
   }
 });
 
+test("states are headed by the association's state, and every state of it is observed", async ({ page }) => {
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  await expect(page.locator("g.node").first()).toBeVisible();
+  const headings = await page.locator("g.node .node-title").allTextContents();
+  expect(new Set(headings.map((h) => h.replace("«initial»", "").trim()))).toEqual(
+    new Set(["associations=未読込", "associations=有効(初版)", "associations=陳腐化(初版)", "associations=拒否"]),
+  );
+});
+
 test("a declared correspondence leads to the other view and back", async ({ page }) => {
   await alloyList(page).getByRole("button", { name: "pred 端点は解決する" }).click();
   await expect(detail(page)).toContainText("manual · unverified");

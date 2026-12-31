@@ -6,8 +6,8 @@
   "source": {
     "path": "specs/association/association.qnt",
     "moduleName": "association",
-    "sha256": "6103188a5244fe6073b782b55514891b286e9103dd4c8d0dd7d9599cd1507841",
-    "content": "// rhizome の関連付け：状態遷移モデル。\nmodule association {\n  type ModelId = str\n  type ElementId = str\n  type Revision = str\n\n  /// 要素を名前で指すもの。指す先が存在するとは限らない。\n  type Reference = { model: ModelId, element: ElementId }\n\n  /// モデルのソースにある 1 つの宣言。同じ識別子の宣言が 2 つあれば行で区別する。\n  type Declaration = { element: ElementId, line: int }\n\n  /// 2 つの参照を結ぶ、利用者が書いた宣言。どちらの端点からも辿れる。\n  type Association = { left: Reference, right: Reference }\n\n  /// @label NotLoaded = 未読込\n  /// @label Loaded = 読込済\n  /// @label Rejected = 拒否\n  /// ファイル 1 つの読み込み状態。拒否したときは以前の内容も使わない。\n  type LoadState = NotLoaded | Loaded(Revision) | Rejected\n\n  /// @label NoSelection = 選択なし\n  /// @label Focused = 選択中\n  /// @label Unresolved = 未解決\n  /// 選択。指す先のない参照は、別の要素に読み替えず未解決として保持する。\n  type Selection = NoSelection | Focused(Reference) | Unresolved(Reference)\n\n  /// 各モデルのソースが取りうる版。「重複」版は同じ識別子を 2 回宣言している。\n  pure val SOURCES: ModelId -> (Revision -> Set[Declaration]) = Map(\n    \"構造\" -> Map(\n      \"初版\" -> Set({ element: \"蔵書\", line: 1 }, { element: \"貸出\", line: 2 }),\n      \"改版\" -> Set({ element: \"蔵書\", line: 1 }),\n      \"重複\" -> Set({ element: \"蔵書\", line: 1 }, { element: \"蔵書\", line: 2 })\n    ),\n    \"振る舞い\" -> Map(\n      \"初版\" -> Set({ element: \"貸出\", line: 1 })\n    )\n  )\n\n  pure val STRUCTURE_COPY: Reference = { model: \"構造\", element: \"蔵書\" }\n  pure val STRUCTURE_LOAN: Reference = { model: \"構造\", element: \"貸出\" }\n  pure val BEHAVIOR_LOAN: Reference = { model: \"振る舞い\", element: \"貸出\" }\n  pure val UNKNOWN_ELEMENT: Reference = { model: \"構造\", element: \"不明\" }\n  pure val UNKNOWN_MODEL: Reference = { model: \"不明\", element: \"貸出\" }\n\n  pure val REFERENCES: Set[Reference] =\n    Set(STRUCTURE_COPY, STRUCTURE_LOAN, BEHAVIOR_LOAN, UNKNOWN_ELEMENT, UNKNOWN_MODEL)\n\n  /// 関連付けのファイルが取りうる版。「欠落」版は存在しない要素を指している。\n  pure val ASSOCIATION_FILES: Revision -> Set[Association] = Map(\n    \"正常\" -> Set({ left: STRUCTURE_LOAN, right: BEHAVIOR_LOAN }),\n    \"欠落\" -> Set({ left: STRUCTURE_LOAN, right: BEHAVIOR_LOAN }, { left: UNKNOWN_ELEMENT, right: BEHAVIOR_LOAN })\n  )\n\n  /// @label モデル\n  /// モデルごとの読み込み状態。\n  var models: ModelId -> LoadState\n\n  /// @label 関連付け\n  /// 関連付けのファイルの読み込み状態。\n  var associations: LoadState\n\n  /// @label 選択\n  /// 利用者が見ている要素。\n  var selection: Selection\n\n  /// 参照が指す宣言。読み込まれていないモデルからは何も見つからない。\n  pure def lookup(loaded: ModelId -> LoadState, r: Reference): Set[Declaration] =\n    if (loaded.keys().contains(r.model))\n      match loaded.get(r.model) {\n        | Loaded(revision) => SOURCES.get(r.model).get(revision).filter(d => d.element == r.element)\n        | _ => Set()\n      }\n    else Set()\n\n  /// 参照の解決は、指す宣言がちょうど 1 つのときだけ成功する。\n  pure def resolves(loaded: ModelId -> LoadState, r: Reference): bool =\n    lookup(loaded, r).size() == 1\n\n  pure def locate(loaded: ModelId -> LoadState, r: Reference): Selection =\n    if (resolves(loaded, r)) Focused(r) else Unresolved(r)\n\n  pure def relocate(loaded: ModelId -> LoadState, s: Selection): Selection =\n    match s {\n      | NoSelection => NoSelection\n      | Focused(r) => locate(loaded, r)\n      | Unresolved(r) => locate(loaded, r)\n    }\n\n  pure def hasUniqueElements(declarations: Set[Declaration]): bool =\n    declarations.map(d => d.element).size() == declarations.size()\n\n  /// モデル m の版 r を読み込んだ後の読み込み状態。\n  pure def load(loaded: ModelId -> LoadState, m: ModelId, r: Revision): ModelId -> LoadState =\n    loaded.set(m, if (hasUniqueElements(SOURCES.get(m).get(r))) Loaded(r) else Rejected)\n\n  /// 読み込まれている関連付け。\n  val declared: Set[Association] = match associations {\n    | Loaded(revision) => ASSOCIATION_FILES.get(revision)\n    | _ => Set()\n  }\n\n  /// 受け入れた後のモデルの再読み込みで、端点の指す先がなくなった関連付け。\n  val stale: Set[Association] =\n    declared.filter(a => not(resolves(models, a.left) and resolves(models, a.right)))\n\n  /// 選択中の要素と関連付けられている参照。\n  val neighbours: Set[Reference] =\n    declared.filter(a => selection == Focused(a.left)).map(a => a.right)\n      .union(declared.filter(a => selection == Focused(a.right)).map(a => a.left))\n\n  /// @label 初期化\n  /// 何も読み込まれておらず、何も選択されていない。\n  action init = all {\n    models' = SOURCES.keys().mapBy(_ => NotLoaded),\n    associations' = NotLoaded,\n    selection' = NoSelection,\n  }\n\n  /// @label モデルを読み込む\n  /// @label m = モデル\n  /// @label r = 版\n  /// モデル m の版 r を読み込む。再読み込みも同じ操作で、要素識別子が重複する版は拒否する。\n  /// 選択は同じ参照のまま解決し直し、関連付けは書き換えない。\n  action loadModel(m: ModelId, r: Revision): bool = all {\n    models' = load(models, m, r),\n    selection' = relocate(load(models, m, r), selection),\n    associations' = associations,\n  }\n\n  /// @label 関連付けを読み込む\n  /// @label r = 版\n  /// 関連付けのファイルの版 r を読み込む。解決しない端点が 1 つでもあればファイル全体を拒否する。\n  action loadAssociations(r: Revision): bool = all {\n    associations' =\n      if (ASSOCIATION_FILES.get(r).forall(a => resolves(models, a.left) and resolves(models, a.right))) Loaded(r)\n      else Rejected,\n    models' = models,\n    selection' = selection,\n  }\n\n  /// @label 要素を選ぶ\n  /// @label r = 参照\n  /// 読み込まれているモデルの要素を選ぶ。\n  action selectElement(r: Reference): bool = all {\n    resolves(models, r),\n    selection' = Focused(r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label リンクを開く\n  /// @label r = 参照\n  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。\n  action openLink(r: Reference): bool = all {\n    selection' = locate(models, r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 関連を辿る\n  /// @label target = 移動先\n  /// 選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。\n  action follow(target: Reference): bool = all {\n    target.in(neighbours),\n    resolves(models, target),\n    selection' = Focused(target),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 1 ステップ\n  /// 読み込みか探索を 1 回行う。\n  action step = any {\n    nondet m = SOURCES.keys().oneOf()\n    nondet r = SOURCES.get(m).keys().oneOf()\n    loadModel(m, r),\n    nondet r = ASSOCIATION_FILES.keys().oneOf()\n    loadAssociations(r),\n    nondet r = REFERENCES.oneOf()\n    selectElement(r),\n    nondet r = REFERENCES.oneOf()\n    openLink(r),\n    nondet target = REFERENCES.oneOf()\n    follow(target),\n  }\n\n  /// @label 参照解決は一意\n  /// どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。\n  val resolutionIsUnique = REFERENCES.forall(r => lookup(models, r).size() <= 1)\n\n  /// @label 選択中の要素は解決する\n  /// 選択中として扱う参照は、現在のモデルで必ず解決する。\n  val focusResolves = match selection {\n    | Focused(r) => resolves(models, r)\n    | _ => true\n  }\n\n  /// @label 未解決の選択は本当に解決しない\n  /// 未解決として扱う参照は、現在のモデルで解決しない。\n  val unresolvedDoesNotResolve = match selection {\n    | Unresolved(r) => not(resolves(models, r))\n    | _ => true\n  }\n}\n"
+    "sha256": "b57a43256b59559744b7d8048f4993bd6f77987e49d1a081f74569c95d6fae3b",
+    "content": "// rhizome の関連付け：状態遷移モデル。\nmodule association {\n  type ModelId = str\n  type ElementId = str\n  type Revision = str\n\n  /// 要素を名前で指すもの。指す先が存在するとは限らない。\n  type Reference = { model: ModelId, element: ElementId }\n\n  /// 2 つの参照を結ぶ、利用者が書いた宣言。どちらの端点からも辿れる。\n  type Association = { left: Reference, right: Reference }\n\n  /// @label NotLoaded = 未読込\n  /// @label Valid = 有効\n  /// @label Stale = 陳腐化\n  /// @label Rejected = 拒否\n  /// 関連付けのファイルの状態。有効なら、すべての端点が解決する。受け入れた後に解決しない端点が\n  /// 1 つでも生じれば陳腐化となり、宣言は残る。拒否したときは以前の内容も使わない。\n  type AssociationState = NotLoaded | Valid(Revision) | Stale(Revision) | Rejected\n\n  /// @label NoSelection = 選択なし\n  /// @label Focused = 選択中\n  /// @label Unresolved = 未解決\n  /// 選択。指す先のない参照は、別の要素に読み替えず未解決として保持する。\n  type Selection = NoSelection | Focused(Reference) | Unresolved(Reference)\n\n  /// 各モデルの版が宣言する要素識別子の並び。「重複」版は同じ識別子を 2 回宣言している。\n  pure val SOURCES: ModelId -> (Revision -> List[ElementId]) = Map(\n    \"モデルA\" -> Map(\n      \"初版\" -> [\"x\", \"y\"],\n      \"改版\" -> [\"x\"],\n      \"重複\" -> [\"x\", \"x\"]\n    ),\n    \"モデルB\" -> Map(\n      \"初版\" -> [\"x\"]\n    )\n  )\n\n  pure val A_X: Reference = { model: \"モデルA\", element: \"x\" }\n  pure val A_Y: Reference = { model: \"モデルA\", element: \"y\" }\n  pure val B_X: Reference = { model: \"モデルB\", element: \"x\" }\n  pure val UNKNOWN_ELEMENT: Reference = { model: \"モデルA\", element: \"不明\" }\n  pure val UNKNOWN_MODEL: Reference = { model: \"不明\", element: \"x\" }\n\n  pure val REFERENCES: Set[Reference] = Set(A_X, A_Y, B_X, UNKNOWN_ELEMENT, UNKNOWN_MODEL)\n\n  /// 関連付けのファイルが取りうる版。「欠落」版は存在しない要素を指している。\n  pure val ASSOCIATION_FILES: Revision -> Set[Association] = Map(\n    \"初版\" -> Set({ left: A_X, right: B_X }, { left: A_Y, right: B_X }),\n    \"欠落\" -> Set({ left: A_X, right: B_X }, { left: UNKNOWN_ELEMENT, right: B_X })\n  )\n\n  /// @label 関連付け\n  /// 関連付けのファイルの状態。\n  var associations: AssociationState\n\n  /// @label 選択\n  /// 利用者が見ている要素。\n  var selection: Selection\n\n  /// @label 参照できる要素\n  /// モデルごとの、参照の解決先になる要素識別子。未読込のモデルと拒否したモデルでは空になる。\n  var elements: ModelId -> List[ElementId]\n\n  /// 参照が指す宣言の位置。\n  pure def lookup(available: ModelId -> List[ElementId], r: Reference): Set[int] =\n    if (available.keys().contains(r.model))\n      available.get(r.model).indices().filter(i => available.get(r.model)[i] == r.element)\n    else Set()\n\n  /// 参照の解決は、指す宣言がちょうど 1 つのときだけ成功する。\n  pure def resolves(available: ModelId -> List[ElementId], r: Reference): bool =\n    lookup(available, r).size() == 1\n\n  /// 関連付けのファイルの版 r の、すべての端点が解決する。\n  pure def endpointsResolve(available: ModelId -> List[ElementId], r: Revision): bool =\n    ASSOCIATION_FILES.get(r).forall(a => resolves(available, a.left) and resolves(available, a.right))\n\n  pure def locate(available: ModelId -> List[ElementId], r: Reference): Selection =\n    if (resolves(available, r)) Focused(r) else Unresolved(r)\n\n  pure def relocate(available: ModelId -> List[ElementId], s: Selection): Selection =\n    match s {\n      | NoSelection => NoSelection\n      | Focused(r) => locate(available, r)\n      | Unresolved(r) => locate(available, r)\n    }\n\n  /// 受け入れ済みの関連付けは、参照できる要素が変わるたびに有効か陳腐化かを判定し直す。\n  pure def recheck(available: ModelId -> List[ElementId], s: AssociationState): AssociationState =\n    match s {\n      | NotLoaded => NotLoaded\n      | Rejected => Rejected\n      | Valid(r) => if (endpointsResolve(available, r)) Valid(r) else Stale(r)\n      | Stale(r) => if (endpointsResolve(available, r)) Valid(r) else Stale(r)\n    }\n\n  pure def hasUniqueElements(ids: List[ElementId]): bool =\n    ids.indices().map(i => ids[i]).size() == ids.length()\n\n  /// モデル m の版 r を読み込んだ後に参照できる要素。\n  pure def load(available: ModelId -> List[ElementId], m: ModelId, r: Revision): ModelId -> List[ElementId] =\n    available.set(m, if (hasUniqueElements(SOURCES.get(m).get(r))) SOURCES.get(m).get(r) else [])\n\n  /// 受け入れ済みの関連付け。\n  val declared: Set[Association] = match associations {\n    | Valid(r) => ASSOCIATION_FILES.get(r)\n    | Stale(r) => ASSOCIATION_FILES.get(r)\n    | _ => Set()\n  }\n\n  /// 選択中の要素と関連付けられている参照。\n  val neighbours: Set[Reference] =\n    declared.filter(a => selection == Focused(a.left)).map(a => a.right)\n      .union(declared.filter(a => selection == Focused(a.right)).map(a => a.left))\n\n  /// @label 初期化\n  /// 何も読み込まれておらず、何も選択されていない。\n  action init = all {\n    associations' = NotLoaded,\n    selection' = NoSelection,\n    elements' = SOURCES.keys().mapBy(_ => []),\n  }\n\n  /// @label モデルを読み込む\n  /// @label m = モデル\n  /// @label r = 版\n  /// モデル m の版 r を読み込む。再読み込みも同じ操作で、要素識別子が重複する版は拒否する。\n  /// 関連付けと選択は、同じ参照のまま解決し直す。\n  action loadModel(m: ModelId, r: Revision): bool = all {\n    elements' = load(elements, m, r),\n    associations' = recheck(load(elements, m, r), associations),\n    selection' = relocate(load(elements, m, r), selection),\n  }\n\n  /// @label 関連付けを読み込む\n  /// @label r = 版\n  /// 関連付けのファイルの版 r を読み込む。解決しない端点が 1 つでもあればファイル全体を拒否する。\n  action loadAssociations(r: Revision): bool = all {\n    associations' = if (endpointsResolve(elements, r)) Valid(r) else Rejected,\n    elements' = elements,\n    selection' = selection,\n  }\n\n  /// @label 要素を選ぶ\n  /// @label r = 参照\n  /// 読み込まれているモデルの要素を選ぶ。\n  action selectElement(r: Reference): bool = all {\n    resolves(elements, r),\n    selection' = Focused(r),\n    elements' = elements,\n    associations' = associations,\n  }\n\n  /// @label リンクを開く\n  /// @label r = 参照\n  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。\n  action openLink(r: Reference): bool = all {\n    selection' = locate(elements, r),\n    elements' = elements,\n    associations' = associations,\n  }\n\n  /// @label 関連を辿る\n  /// @label target = 移動先\n  /// 選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。\n  action follow(target: Reference): bool = all {\n    target.in(neighbours),\n    resolves(elements, target),\n    selection' = Focused(target),\n    elements' = elements,\n    associations' = associations,\n  }\n\n  /// @label 1 ステップ\n  /// 読み込みか探索を 1 回行う。\n  action step = any {\n    nondet m = SOURCES.keys().oneOf()\n    nondet r = SOURCES.get(m).keys().oneOf()\n    loadModel(m, r),\n    nondet r = ASSOCIATION_FILES.keys().oneOf()\n    loadAssociations(r),\n    nondet r = REFERENCES.oneOf()\n    selectElement(r),\n    nondet r = REFERENCES.oneOf()\n    openLink(r),\n    nondet target = REFERENCES.oneOf()\n    follow(target),\n  }\n\n  /// @label 参照解決は一意\n  /// どの参照も、高々 1 つの宣言を指す。\n  val resolutionIsUnique = REFERENCES.forall(r => lookup(elements, r).size() <= 1)\n\n  /// @label 選択中の要素は解決する\n  /// 選択中として扱う参照は、必ず解決する。\n  val focusResolves = match selection {\n    | Focused(r) => resolves(elements, r)\n    | _ => true\n  }\n\n  /// @label 未解決の選択は本当に解決しない\n  /// 未解決として扱う参照は解決しない。\n  val unresolvedDoesNotResolve = match selection {\n    | Unresolved(r) => not(resolves(elements, r))\n    | _ => true\n  }\n\n  /// @label 有効な関連付けの端点は解決する\n  /// 有効として扱う関連付けは、すべての端点が解決する。\n  val validAssociationsResolve = match associations {\n    | Valid(r) => endpointsResolve(elements, r)\n    | _ => true\n  }\n\n  /// @label 陳腐化した関連付けには解決しない端点がある\n  /// 陳腐化として扱う関連付けは、解決しない端点を含む。\n  val staleAssociationsDoNotResolve = match associations {\n    | Stale(r) => not(endpointsResolve(elements, r))\n    | _ => true\n  }\n}\n"
   },
   "generation": {
     "generator": "scripts/generate-data.ts",
@@ -53,10 +53,10 @@
   },
   "correspondences": [
     {
-      "localId": "var:models",
+      "localId": "var:elements",
       "targetView": "alloy",
       "targetId": "sig:Model",
-      "label": "モデルは読み込まれて初めて参照の解決先になる",
+      "label": "モデルは、参照の解決先になる要素識別子の並びとしてだけ現れる",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -64,7 +64,7 @@
       "localId": "var:associations",
       "targetView": "alloy",
       "targetId": "sig:Association",
-      "label": "関連付けはファイル単位で読み込む",
+      "label": "関連付けはファイル単位で読み込み、有効か陳腐化かを区別する",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -89,6 +89,22 @@
       "targetView": "alloy",
       "targetId": "pred:endpointsResolve",
       "label": "解決しない端点を含むファイルは読み込まない",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "inv:validAssociationsResolve",
+      "targetView": "alloy",
+      "targetId": "pred:endpointsResolve",
+      "label": "有効な関連付けの端点は解決する",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "inv:staleAssociationsDoNotResolve",
+      "targetView": "alloy",
+      "targetId": "pred:danglingEndpoint",
+      "label": "指す先を失った端点を含む関連付けを有効として扱わない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -135,26 +151,14 @@
   ],
   "variables": [
     {
-      "id": "var:models",
-      "name": "models",
-      "displayName": "モデル",
-      "type": "ModelId -> LoadState",
-      "description": "モデルごとの読み込み状態。",
-      "span": {
-        "startLine": 57,
-        "endLine": 57
-      },
-      "origin": "tool-output"
-    },
-    {
       "id": "var:associations",
       "name": "associations",
       "displayName": "関連付け",
-      "type": "LoadState",
-      "description": "関連付けのファイルの読み込み状態。",
+      "type": "AssociationState",
+      "description": "関連付けのファイルの状態。",
       "span": {
-        "startLine": 61,
-        "endLine": 61
+        "startLine": 55,
+        "endLine": 55
       },
       "origin": "tool-output"
     },
@@ -165,8 +169,20 @@
       "type": "Selection",
       "description": "利用者が見ている要素。",
       "span": {
-        "startLine": 65,
-        "endLine": 65
+        "startLine": 59,
+        "endLine": 59
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "var:elements",
+      "name": "elements",
+      "displayName": "参照できる要素",
+      "type": "ModelId -> List[ElementId]",
+      "description": "モデルごとの、参照の解決先になる要素識別子。未読込のモデルと拒否したモデルでは空になる。",
+      "span": {
+        "startLine": 63,
+        "endLine": 63
       },
       "origin": "tool-output"
     }
@@ -180,14 +196,14 @@
       "params": [],
       "guards": [],
       "updates": [
-        "models' = SOURCES.keys().mapBy(_ => NotLoaded)",
         "associations' = NotLoaded",
-        "selection' = NoSelection"
+        "selection' = NoSelection",
+        "elements' = SOURCES.keys().mapBy(_ => [])"
       ],
       "description": "何も読み込まれておらず、何も選択されていない。",
       "span": {
-        "startLine": 114,
-        "endLine": 118
+        "startLine": 119,
+        "endLine": 123
       },
       "origin": "tool-output"
     },
@@ -210,14 +226,14 @@
       ],
       "guards": [],
       "updates": [
-        "models' = load(models, m, r)",
-        "selection' = relocate(load(models, m, r), selection)",
-        "associations' = associations"
+        "elements' = load(elements, m, r)",
+        "associations' = recheck(load(elements, m, r), associations)",
+        "selection' = relocate(load(elements, m, r), selection)"
       ],
-      "description": "モデル m の版 r を読み込む。再読み込みも同じ操作で、要素識別子が重複する版は拒否する。 選択は同じ参照のまま解決し直し、関連付けは書き換えない。",
+      "description": "モデル m の版 r を読み込む。再読み込みも同じ操作で、要素識別子が重複する版は拒否する。 関連付けと選択は、同じ参照のまま解決し直す。",
       "span": {
-        "startLine": 125,
-        "endLine": 129
+        "startLine": 130,
+        "endLine": 134
       },
       "origin": "tool-output"
     },
@@ -235,14 +251,14 @@
       ],
       "guards": [],
       "updates": [
-        "associations' = if (ASSOCIATION_FILES.get(r).forall(a => resolves(models, a.left) and resolves(models, a.right))) Loaded(r) else Rejected",
-        "models' = models",
+        "associations' = if (endpointsResolve(elements, r)) Valid(r) else Rejected",
+        "elements' = elements",
         "selection' = selection"
       ],
       "description": "関連付けのファイルの版 r を読み込む。解決しない端点が 1 つでもあればファイル全体を拒否する。",
       "span": {
-        "startLine": 134,
-        "endLine": 140
+        "startLine": 139,
+        "endLine": 143
       },
       "origin": "tool-output"
     },
@@ -259,17 +275,17 @@
         }
       ],
       "guards": [
-        "resolves(models, r)"
+        "resolves(elements, r)"
       ],
       "updates": [
         "selection' = Focused(r)",
-        "models' = models",
+        "elements' = elements",
         "associations' = associations"
       ],
       "description": "読み込まれているモデルの要素を選ぶ。",
       "span": {
-        "startLine": 145,
-        "endLine": 150
+        "startLine": 148,
+        "endLine": 153
       },
       "origin": "tool-output"
     },
@@ -287,14 +303,14 @@
       ],
       "guards": [],
       "updates": [
-        "selection' = locate(models, r)",
-        "models' = models",
+        "selection' = locate(elements, r)",
+        "elements' = elements",
         "associations' = associations"
       ],
       "description": "共有されたリンクのように、解決するとは限らない参照を選ぶ。",
       "span": {
-        "startLine": 155,
-        "endLine": 159
+        "startLine": 158,
+        "endLine": 162
       },
       "origin": "tool-output"
     },
@@ -312,17 +328,17 @@
       ],
       "guards": [
         "target.in(neighbours)",
-        "resolves(models, target)"
+        "resolves(elements, target)"
       ],
       "updates": [
         "selection' = Focused(target)",
-        "models' = models",
+        "elements' = elements",
         "associations' = associations"
       ],
       "description": "選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。",
       "span": {
-        "startLine": 164,
-        "endLine": 170
+        "startLine": 167,
+        "endLine": 173
       },
       "origin": "tool-output"
     },
@@ -336,8 +352,8 @@
       "updates": [],
       "description": "読み込みか探索を 1 回行う。",
       "span": {
-        "startLine": 174,
-        "endLine": 186
+        "startLine": 177,
+        "endLine": 189
       },
       "origin": "tool-output"
     }
@@ -347,713 +363,641 @@
       "id": "inv:resolutionIsUnique",
       "name": "resolutionIsUnique",
       "displayName": "参照解決は一意",
-      "description": "どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。",
+      "description": "どの参照も、高々 1 つの宣言を指す。",
       "span": {
-        "startLine": 190,
-        "endLine": 190
+        "startLine": 193,
+        "endLine": 193
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x2e",
+        "seed": "0x780b26",
         "maxSamples": 2000,
-        "maxSteps": 16
+        "maxSteps": 40
       }
     },
     {
       "id": "inv:focusResolves",
       "name": "focusResolves",
       "displayName": "選択中の要素は解決する",
-      "description": "選択中として扱う参照は、現在のモデルで必ず解決する。",
+      "description": "選択中として扱う参照は、必ず解決する。",
       "span": {
-        "startLine": 194,
-        "endLine": 197
+        "startLine": 197,
+        "endLine": 200
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x2e",
+        "seed": "0x780b26",
         "maxSamples": 2000,
-        "maxSteps": 16
+        "maxSteps": 40
       }
     },
     {
       "id": "inv:unresolvedDoesNotResolve",
       "name": "unresolvedDoesNotResolve",
       "displayName": "未解決の選択は本当に解決しない",
-      "description": "未解決として扱う参照は、現在のモデルで解決しない。",
+      "description": "未解決として扱う参照は解決しない。",
       "span": {
-        "startLine": 201,
-        "endLine": 204
+        "startLine": 204,
+        "endLine": 207
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x2e",
+        "seed": "0x780b26",
         "maxSamples": 2000,
-        "maxSteps": 16
+        "maxSteps": 40
+      }
+    },
+    {
+      "id": "inv:validAssociationsResolve",
+      "name": "validAssociationsResolve",
+      "displayName": "有効な関連付けの端点は解決する",
+      "description": "有効として扱う関連付けは、すべての端点が解決する。",
+      "span": {
+        "startLine": 211,
+        "endLine": 214
+      },
+      "origin": "tool-output",
+      "check": {
+        "evidence": "sampled-check",
+        "outcome": "no-violation-found",
+        "seed": "0x780b26",
+        "maxSamples": 2000,
+        "maxSteps": 40
+      }
+    },
+    {
+      "id": "inv:staleAssociationsDoNotResolve",
+      "name": "staleAssociationsDoNotResolve",
+      "displayName": "陳腐化した関連付けには解決しない端点がある",
+      "description": "陳腐化として扱う関連付けは、解決しない端点を含む。",
+      "span": {
+        "startLine": 218,
+        "endLine": 221
+      },
+      "origin": "tool-output",
+      "check": {
+        "evidence": "sampled-check",
+        "outcome": "no-violation-found",
+        "seed": "0x780b26",
+        "maxSamples": 2000,
+        "maxSteps": 40
       }
     }
   ],
   "simulation": {
     "evidence": "observed-execution",
-    "invocation": "quint run --backend typescript --mbt --no-invariant --seed 0x2e --max-samples 6 --n-traces 6 --max-steps 16",
-    "seed": "0x2e",
-    "maxSamples": 6,
-    "maxSteps": 16,
-    "traceCount": 6,
-    "stepCount": 96
+    "invocation": "quint run --backend typescript --mbt --no-invariant --seed 0x780b26 --max-samples 3 --n-traces 3 --max-steps 40",
+    "seed": "0x780b26",
+    "maxSamples": 3,
+    "maxSteps": 40,
+    "traceCount": 3,
+    "stepCount": 120
   },
   "states": [
     {
       "id": "state:0",
-      "label": "振る舞い: 未読込 · 構造: 未読込 | associations=未読込 | selection=選択なし",
+      "label": "associations=未読込 | selection=選択なし | モデルA: [] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 未読込",
         "associations=未読込",
-        "selection=選択なし"
+        "selection=選択なし",
+        "モデルA: []",
+        "モデルB: []"
       ],
       "initial": true,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> NotLoaded)",
         "associations": "NotLoaded",
-        "selection": "NoSelection"
+        "selection": "NoSelection",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [])"
       },
-      "observedCount": 6,
+      "observedCount": 3,
       "origin": "tool-output"
     },
     {
       "id": "state:1",
-      "label": "振る舞い: 未読込 · 構造: 未読込 | associations=拒否 | selection=選択なし",
+      "label": "associations=未読込 | selection=未解決({element: x, model: モデルA}) | モデルA: [] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 未読込",
-        "associations=拒否",
-        "selection=選択なし"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> NotLoaded)",
-        "associations": "Rejected",
-        "selection": "NoSelection"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:2",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=選択なし",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
-        "associations=拒否",
-        "selection=選択なし"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
-        "associations": "Rejected",
-        "selection": "NoSelection"
-      },
-      "observedCount": 4,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:3",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=選択中({element: 貸出, model: 振る舞い})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
-        "associations=拒否",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
-        "associations": "Rejected",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
-      },
-      "observedCount": 8,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:4",
-      "label": "振る舞い: 読込済(初版) · 構造: 拒否 | associations=拒否 | selection=選択中({element: 貸出, model: 振る舞い})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 拒否",
-        "associations=拒否",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Rejected)",
-        "associations": "Rejected",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
-      },
-      "observedCount": 11,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:5",
-      "label": "振る舞い: 読込済(初版) · 構造: 拒否 | associations=拒否 | selection=未解決({element: 蔵書, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 拒否",
-        "associations=拒否",
-        "selection=未解決({element: 蔵書, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Rejected)",
-        "associations": "Rejected",
-        "selection": "Unresolved({ element: \"蔵書\", model: \"構造\" })"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:6",
-      "label": "振る舞い: 読込済(初版) · 構造: 拒否 | associations=拒否 | selection=未解決({element: 貸出, model: 不明})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 拒否",
-        "associations=拒否",
-        "selection=未解決({element: 貸出, model: 不明})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Rejected)",
-        "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"不明\" })"
-      },
-      "observedCount": 5,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:7",
-      "label": "振る舞い: 未読込 · 構造: 未読込 | associations=未読込 | selection=未解決({element: 貸出, model: 構造})",
-      "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 未読込",
         "associations=未読込",
-        "selection=未解決({element: 貸出, model: 構造})"
+        "selection=未解決({element: x, model: モデルA})",
+        "モデルA: []",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> NotLoaded)",
         "associations": "NotLoaded",
-        "selection": "Unresolved({ element: \"貸出\", model: \"構造\" })"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:8",
-      "label": "振る舞い: 未読込 · 構造: 未読込 | associations=拒否 | selection=未解決({element: 貸出, model: 構造})",
-      "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 未読込",
-        "associations=拒否",
-        "selection=未解決({element: 貸出, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> NotLoaded)",
-        "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"構造\" })"
+        "selection": "Unresolved({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "state:9",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=未解決({element: 貸出, model: 構造})",
+      "id": "state:2",
+      "label": "associations=未読込 | selection=未解決({element: x, model: モデルA}) | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
-        "associations=拒否",
-        "selection=未解決({element: 貸出, model: 構造})"
+        "associations=未読込",
+        "selection=未解決({element: x, model: モデルA})",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
-        "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"構造\" })"
+        "associations": "NotLoaded",
+        "selection": "Unresolved({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:3",
+      "label": "associations=未読込 | selection=選択中({element: x, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=未読込",
+        "selection=選択中({element: x, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "NotLoaded",
+        "selection": "Focused({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:4",
+      "label": "associations=未読込 | selection=選択中({element: x, model: モデルB}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=未読込",
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "NotLoaded",
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:5",
+      "label": "associations=有効(初版) | selection=選択中({element: x, model: モデルB}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=有効(初版)",
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Valid(\"初版\")",
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 7,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:6",
+      "label": "associations=陳腐化(初版) | selection=選択中({element: x, model: モデルB}) | モデルA: [x] · モデルB: [x]",
+      "labelLines": [
+        "associations=陳腐化(初版)",
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: [x]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Stale(\"初版\")",
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:7",
+      "label": "associations=有効(初版) | selection=選択中({element: x, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=有効(初版)",
+        "selection=選択中({element: x, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Valid(\"初版\")",
+        "selection": "Focused({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 4,
       "origin": "tool-output"
     },
     {
-      "id": "state:10",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=拒否 | selection=選択中({element: 貸出, model: 構造})",
+      "id": "state:8",
+      "label": "associations=有効(初版) | selection=選択中({element: y, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=拒否",
-        "selection=選択中({element: 貸出, model: 構造})"
+        "associations=有効(初版)",
+        "selection=選択中({element: y, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
+        "associations": "Valid(\"初版\")",
+        "selection": "Focused({ element: \"y\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 3,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:9",
+      "label": "associations=拒否 | selection=選択中({element: x, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中({element: x, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
         "associations": "Rejected",
-        "selection": "Focused({ element: \"貸出\", model: \"構造\" })"
+        "selection": "Focused({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:10",
+      "label": "associations=拒否 | selection=選択中({element: y, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中({element: y, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused({ element: \"y\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:11",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=読込済(正常) | selection=選択中({element: 貸出, model: 構造})",
+      "label": "associations=有効(初版) | selection=未解決({element: 不明, model: モデルA}) | モデルA: [x, y] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=読込済(正常)",
-        "selection=選択中({element: 貸出, model: 構造})"
+        "associations=有効(初版)",
+        "selection=未解決({element: 不明, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Focused({ element: \"貸出\", model: \"構造\" })"
+        "associations": "Valid(\"初版\")",
+        "selection": "Unresolved({ element: \"不明\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [\"x\"])"
       },
-      "observedCount": 5,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "state:12",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=読込済(正常) | selection=選択中({element: 貸出, model: 振る舞い})",
+      "label": "associations=陳腐化(初版) | selection=未解決({element: 不明, model: モデルA}) | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=読込済(正常)",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
+        "associations=陳腐化(初版)",
+        "selection=未解決({element: 不明, model: モデルA})",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:13",
-      "label": "振る舞い: 読込済(初版) · 構造: 拒否 | associations=読込済(正常) | selection=選択中({element: 貸出, model: 振る舞い})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 拒否",
-        "associations=読込済(正常)",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Rejected)",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:14",
-      "label": "振る舞い: 読込済(初版) · 構造: 拒否 | associations=読込済(正常) | selection=未解決({element: 貸出, model: 不明})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 拒否",
-        "associations=読込済(正常)",
-        "selection=未解決({element: 貸出, model: 不明})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Rejected)",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Unresolved({ element: \"貸出\", model: \"不明\" })"
+        "associations": "Stale(\"初版\")",
+        "selection": "Unresolved({ element: \"不明\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "state:15",
-      "label": "振る舞い: 未読込 · 構造: 未読込 | associations=未読込 | selection=未解決({element: 貸出, model: 不明})",
+      "id": "state:13",
+      "label": "associations=陳腐化(初版) | selection=選択中({element: x, model: モデルB}) | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 未読込",
-        "associations=未読込",
-        "selection=未解決({element: 貸出, model: 不明})"
+        "associations=陳腐化(初版)",
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> NotLoaded)",
-        "associations": "NotLoaded",
-        "selection": "Unresolved({ element: \"貸出\", model: \"不明\" })"
+        "associations": "Stale(\"初版\")",
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:14",
+      "label": "associations=拒否 | selection=選択中({element: x, model: モデルB}) | モデルA: [] · モデルB: [x]",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: []",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 26,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:15",
+      "label": "associations=拒否 | selection=未解決({element: y, model: モデルA}) | モデルA: [] · モデルB: [x]",
+      "labelLines": [
+        "associations=拒否",
+        "selection=未解決({element: y, model: モデルA})",
+        "モデルA: []",
+        "モデルB: [x]"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Unresolved({ element: \"y\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 13,
       "origin": "tool-output"
     },
     {
       "id": "state:16",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=未読込 | selection=未解決({element: 貸出, model: 構造})",
+      "label": "associations=拒否 | selection=未解決({element: y, model: モデルA}) | モデルA: [x] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
-        "associations=未読込",
-        "selection=未解決({element: 貸出, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
-        "associations": "NotLoaded",
-        "selection": "Unresolved({ element: \"貸出\", model: \"構造\" })"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:17",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=未解決({element: 貸出, model: 不明})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
         "associations=拒否",
-        "selection=未解決({element: 貸出, model: 不明})"
+        "selection=未解決({element: y, model: モデルA})",
+        "モデルA: [x]",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"不明\" })"
+        "selection": "Unresolved({ element: \"y\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 3,
       "origin": "tool-output"
     },
     {
-      "id": "state:18",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=未解決({element: 不明, model: 構造})",
+      "id": "state:17",
+      "label": "associations=拒否 | selection=選択中({element: x, model: モデルB}) | モデルA: [x] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
         "associations=拒否",
-        "selection=未解決({element: 不明, model: 構造})"
+        "selection=選択中({element: x, model: モデルB})",
+        "モデルA: [x]",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"不明\", model: \"構造\" })"
+        "selection": "Focused({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [\"x\"])"
+      },
+      "observedCount": 16,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:18",
+      "label": "associations=拒否 | selection=選択なし | モデルA: [] · モデルB: []",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択なし",
+        "モデルA: []",
+        "モデルB: []"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "NoSelection",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:19",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=拒否 | selection=未解決({element: 蔵書, model: 構造})",
+      "label": "associations=拒否 | selection=選択なし | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
         "associations=拒否",
-        "selection=未解決({element: 蔵書, model: 構造})"
+        "selection=選択なし",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"蔵書\", model: \"構造\" })"
+        "selection": "NoSelection",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:20",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(改版) | associations=拒否 | selection=選択中({element: 貸出, model: 振る舞い})",
+      "label": "associations=拒否 | selection=未解決({element: x, model: モデルA}) | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(改版)",
         "associations=拒否",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
+        "selection=未解決({element: x, model: モデルA})",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"改版\"))",
         "associations": "Rejected",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
+        "selection": "Unresolved({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
       },
-      "observedCount": 11,
+      "observedCount": 8,
       "origin": "tool-output"
     },
     {
       "id": "state:21",
-      "label": "振る舞い: 未読込 · 構造: 拒否 | associations=未読込 | selection=選択なし",
+      "label": "associations=拒否 | selection=未解決({element: x, model: 不明}) | モデルA: [] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 拒否",
-        "associations=未読込",
-        "selection=選択なし"
+        "associations=拒否",
+        "selection=未解決({element: x, model: 不明})",
+        "モデルA: []",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> Rejected)",
-        "associations": "NotLoaded",
-        "selection": "NoSelection"
+        "associations": "Rejected",
+        "selection": "Unresolved({ element: \"x\", model: \"不明\" })",
+        "elements": "Map(\"モデルA\" -> [], \"モデルB\" -> [\"x\"])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:22",
-      "label": "振る舞い: 未読込 · 構造: 拒否 | associations=拒否 | selection=選択なし",
+      "label": "associations=未読込 | selection=選択なし | モデルA: [x, y] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 拒否",
-        "associations=拒否",
-        "selection=選択なし"
+        "associations=未読込",
+        "selection=選択なし",
+        "モデルA: [x, y]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> Rejected)",
-        "associations": "Rejected",
-        "selection": "NoSelection"
+        "associations": "NotLoaded",
+        "selection": "NoSelection",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:23",
-      "label": "振る舞い: 未読込 · 構造: 拒否 | associations=拒否 | selection=未解決({element: 貸出, model: 振る舞い})",
+      "label": "associations=拒否 | selection=選択なし | モデルA: [x, y] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 拒否",
         "associations=拒否",
-        "selection=未解決({element: 貸出, model: 振る舞い})"
+        "selection=選択なし",
+        "モデルA: [x, y]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> Rejected)",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"振る舞い\" })"
+        "selection": "NoSelection",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [])"
       },
       "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "state:24",
-      "label": "振る舞い: 未読込 · 構造: 読込済(改版) | associations=拒否 | selection=未解決({element: 貸出, model: 振る舞い})",
+      "label": "associations=拒否 | selection=未解決({element: 不明, model: モデルA}) | モデルA: [x, y] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 読込済(改版)",
         "associations=拒否",
-        "selection=未解決({element: 貸出, model: 振る舞い})"
+        "selection=未解決({element: 不明, model: モデルA})",
+        "モデルA: [x, y]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> Loaded(\"改版\"))",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"貸出\", model: \"振る舞い\" })"
+        "selection": "Unresolved({ element: \"不明\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [])"
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "state:25",
-      "label": "振る舞い: 未読込 · 構造: 読込済(改版) | associations=拒否 | selection=選択中({element: 蔵書, model: 構造})",
+      "label": "associations=拒否 | selection=未解決({element: x, model: モデルB}) | モデルA: [x, y] · モデルB: []",
       "labelLines": [
-        "振る舞い: 未読込",
-        "構造: 読込済(改版)",
         "associations=拒否",
-        "selection=選択中({element: 蔵書, model: 構造})"
+        "selection=未解決({element: x, model: モデルB})",
+        "モデルA: [x, y]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> NotLoaded, \"構造\" -> Loaded(\"改版\"))",
         "associations": "Rejected",
-        "selection": "Focused({ element: \"蔵書\", model: \"構造\" })"
+        "selection": "Unresolved({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\", \"y\"], \"モデルB\" -> [])"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:26",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(改版) | associations=拒否 | selection=選択中({element: 蔵書, model: 構造})",
+      "label": "associations=拒否 | selection=未解決({element: x, model: モデルB}) | モデルA: [x] · モデルB: []",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(改版)",
         "associations=拒否",
-        "selection=選択中({element: 蔵書, model: 構造})"
+        "selection=未解決({element: x, model: モデルB})",
+        "モデルA: [x]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"改版\"))",
         "associations": "Rejected",
-        "selection": "Focused({ element: \"蔵書\", model: \"構造\" })"
+        "selection": "Unresolved({ element: \"x\", model: \"モデルB\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [])"
       },
       "observedCount": 3,
       "origin": "tool-output"
     },
     {
       "id": "state:27",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=拒否 | selection=選択中({element: 貸出, model: 振る舞い})",
+      "label": "associations=拒否 | selection=未解決({element: y, model: モデルA}) | モデルA: [x] · モデルB: []",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
         "associations=拒否",
-        "selection=選択中({element: 貸出, model: 振る舞い})"
+        "selection=未解決({element: y, model: モデルA})",
+        "モデルA: [x]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
         "associations": "Rejected",
-        "selection": "Focused({ element: \"貸出\", model: \"振る舞い\" })"
+        "selection": "Unresolved({ element: \"y\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [])"
       },
       "observedCount": 3,
       "origin": "tool-output"
     },
     {
       "id": "state:28",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=拒否 | selection=選択中({element: 蔵書, model: 構造})",
+      "label": "associations=拒否 | selection=選択中({element: x, model: モデルA}) | モデルA: [x] · モデルB: []",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
         "associations=拒否",
-        "selection=選択中({element: 蔵書, model: 構造})"
+        "selection=選択中({element: x, model: モデルA})",
+        "モデルA: [x]",
+        "モデルB: []"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
         "associations": "Rejected",
-        "selection": "Focused({ element: \"蔵書\", model: \"構造\" })"
+        "selection": "Focused({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [])"
       },
-      "observedCount": 1,
+      "observedCount": 6,
       "origin": "tool-output"
     },
     {
       "id": "state:29",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(改版) | associations=拒否 | selection=未解決({element: 不明, model: 構造})",
+      "label": "associations=拒否 | selection=選択中({element: x, model: モデルA}) | モデルA: [x] · モデルB: [x]",
       "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(改版)",
         "associations=拒否",
-        "selection=未解決({element: 不明, model: 構造})"
+        "selection=選択中({element: x, model: モデルA})",
+        "モデルA: [x]",
+        "モデルB: [x]"
       ],
       "initial": false,
       "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"改版\"))",
         "associations": "Rejected",
-        "selection": "Unresolved({ element: \"不明\", model: \"構造\" })"
+        "selection": "Focused({ element: \"x\", model: \"モデルA\" })",
+        "elements": "Map(\"モデルA\" -> [\"x\"], \"モデルB\" -> [\"x\"])"
       },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:30",
-      "label": "振る舞い: 読込済(初版) · 構造: 未読込 | associations=未読込 | selection=未解決({element: 貸出, model: 不明})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 未読込",
-        "associations=未読込",
-        "selection=未解決({element: 貸出, model: 不明})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> NotLoaded)",
-        "associations": "NotLoaded",
-        "selection": "Unresolved({ element: \"貸出\", model: \"不明\" })"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:31",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(改版) | associations=未読込 | selection=未解決({element: 貸出, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(改版)",
-        "associations=未読込",
-        "selection=未解決({element: 貸出, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"改版\"))",
-        "associations": "NotLoaded",
-        "selection": "Unresolved({ element: \"貸出\", model: \"構造\" })"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:32",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=未読込 | selection=選択中({element: 貸出, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=未読込",
-        "selection=選択中({element: 貸出, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "NotLoaded",
-        "selection": "Focused({ element: \"貸出\", model: \"構造\" })"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:33",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=未読込 | selection=選択中({element: 蔵書, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=未読込",
-        "selection=選択中({element: 蔵書, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "NotLoaded",
-        "selection": "Focused({ element: \"蔵書\", model: \"構造\" })"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:34",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=読込済(正常) | selection=未解決({element: 不明, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=読込済(正常)",
-        "selection=未解決({element: 不明, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Unresolved({ element: \"不明\", model: \"構造\" })"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:35",
-      "label": "振る舞い: 読込済(初版) · 構造: 読込済(初版) | associations=読込済(正常) | selection=選択中({element: 蔵書, model: 構造})",
-      "labelLines": [
-        "振る舞い: 読込済(初版)",
-        "構造: 読込済(初版)",
-        "associations=読込済(正常)",
-        "selection=選択中({element: 蔵書, model: 構造})"
-      ],
-      "initial": false,
-      "values": {
-        "models": "Map(\"振る舞い\" -> Loaded(\"初版\"), \"構造\" -> Loaded(\"初版\"))",
-        "associations": "Loaded(\"正常\")",
-        "selection": "Focused({ element: \"蔵書\", model: \"構造\" })"
-      },
-      "observedCount": 1,
+      "observedCount": 6,
       "origin": "tool-output"
     }
   ],
@@ -1062,11 +1006,11 @@
       "id": "transition:0",
       "from": "state:0",
       "to": "state:1",
-      "action": "action:loadAssociations",
+      "action": "action:openLink",
       "args": {
-        "r": "\"欠落\""
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
@@ -1075,76 +1019,78 @@
       "to": "state:2",
       "action": "action:loadModel",
       "args": {
-        "m": "\"振る舞い\"",
+        "m": "\"モデルB\"",
         "r": "\"初版\""
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:2",
       "from": "state:2",
-      "to": "state:2",
-      "action": "action:loadAssociations",
+      "to": "state:3",
+      "action": "action:loadModel",
       "args": {
-        "r": "\"欠落\""
+        "m": "\"モデルA\"",
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:3",
-      "from": "state:2",
-      "to": "state:3",
-      "action": "action:selectElement",
+      "from": "state:3",
+      "to": "state:4",
+      "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:4",
-      "from": "state:3",
+      "from": "state:4",
       "to": "state:4",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
-        "r": "\"重複\""
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:5",
       "from": "state:4",
-      "to": "state:4",
-      "action": "action:loadModel",
+      "to": "state:5",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"振る舞い\"",
         "r": "\"初版\""
       },
-      "observedCount": 5,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:6",
-      "from": "state:4",
-      "to": "state:4",
-      "action": "action:loadAssociations",
+      "from": "state:5",
+      "to": "state:6",
+      "action": "action:loadModel",
       "args": {
-        "r": "\"欠落\""
+        "m": "\"モデルA\"",
+        "r": "\"改版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:7",
-      "from": "state:4",
+      "from": "state:6",
       "to": "state:5",
-      "action": "action:openLink",
+      "action": "action:loadModel",
       "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
+        "m": "\"モデルA\"",
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
@@ -1152,54 +1098,54 @@
     {
       "id": "transition:8",
       "from": "state:5",
-      "to": "state:5",
-      "action": "action:loadAssociations",
+      "to": "state:7",
+      "action": "action:openLink",
       "args": {
-        "r": "\"欠落\""
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:9",
-      "from": "state:5",
-      "to": "state:6",
+      "from": "state:7",
+      "to": "state:8",
       "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:10",
-      "from": "state:6",
-      "to": "state:6",
-      "action": "action:openLink",
+      "from": "state:8",
+      "to": "state:7",
+      "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:11",
-      "from": "state:6",
-      "to": "state:6",
-      "action": "action:loadAssociations",
-      "args": {
-        "r": "\"正常\""
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
+      "id": "transition:11",
+      "from": "state:7",
+      "to": "state:5",
+      "action": "action:follow",
+      "args": {
+        "target": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
       "id": "transition:12",
-      "from": "state:6",
-      "to": "state:6",
+      "from": "state:5",
+      "to": "state:5",
       "action": "action:loadModel",
       "args": {
-        "m": "\"振る舞い\"",
+        "m": "\"モデルB\"",
         "r": "\"初版\""
       },
       "observedCount": 1,
@@ -1207,44 +1153,43 @@
     },
     {
       "id": "transition:13",
-      "from": "state:6",
-      "to": "state:4",
-      "action": "action:selectElement",
+      "from": "state:5",
+      "to": "state:7",
+      "action": "action:follow",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "target": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:14",
-      "from": "state:0",
-      "to": "state:7",
-      "action": "action:openLink",
+      "from": "state:7",
+      "to": "state:9",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
+        "r": "\"欠落\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:15",
-      "from": "state:7",
-      "to": "state:8",
-      "action": "action:loadAssociations",
+      "from": "state:9",
+      "to": "state:10",
+      "action": "action:selectElement",
       "args": {
-        "r": "\"正常\""
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:16",
-      "from": "state:8",
-      "to": "state:9",
-      "action": "action:loadModel",
+      "from": "state:10",
+      "to": "state:8",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"振る舞い\"",
         "r": "\"初版\""
       },
       "observedCount": 1,
@@ -1252,22 +1197,21 @@
     },
     {
       "id": "transition:17",
-      "from": "state:9",
-      "to": "state:9",
-      "action": "action:loadAssociations",
+      "from": "state:8",
+      "to": "state:5",
+      "action": "action:follow",
       "args": {
-        "r": "\"欠落\""
+        "target": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:18",
-      "from": "state:9",
-      "to": "state:10",
-      "action": "action:loadModel",
+      "from": "state:5",
+      "to": "state:5",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"構造\"",
         "r": "\"初版\""
       },
       "observedCount": 1,
@@ -1275,67 +1219,67 @@
     },
     {
       "id": "transition:19",
-      "from": "state:10",
-      "to": "state:11",
-      "action": "action:loadAssociations",
+      "from": "state:5",
+      "to": "state:7",
+      "action": "action:selectElement",
       "args": {
-        "r": "\"正常\""
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:20",
-      "from": "state:11",
-      "to": "state:12",
-      "action": "action:openLink",
+      "from": "state:5",
+      "to": "state:8",
+      "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:21",
-      "from": "state:12",
-      "to": "state:13",
-      "action": "action:loadModel",
+      "from": "state:8",
+      "to": "state:11",
+      "action": "action:openLink",
       "args": {
-        "m": "\"構造\"",
-        "r": "\"重複\""
+        "r": "{ element: \"不明\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:22",
-      "from": "state:13",
-      "to": "state:14",
-      "action": "action:openLink",
+      "from": "state:11",
+      "to": "state:11",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:23",
-      "from": "state:14",
-      "to": "state:13",
-      "action": "action:selectElement",
+      "from": "state:11",
+      "to": "state:12",
+      "action": "action:loadModel",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "m": "\"モデルA\"",
+        "r": "\"重複\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:24",
-      "from": "state:13",
+      "from": "state:12",
       "to": "state:13",
       "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
@@ -1343,186 +1287,40 @@
     {
       "id": "transition:25",
       "from": "state:13",
-      "to": "state:4",
-      "action": "action:loadAssociations",
+      "to": "state:13",
+      "action": "action:openLink",
       "args": {
-        "r": "\"欠落\""
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:26",
-      "from": "state:4",
-      "to": "state:4",
-      "action": "action:loadModel",
+      "from": "state:13",
+      "to": "state:14",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"構造\"",
-        "r": "\"重複\""
+        "r": "\"欠落\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:27",
-      "from": "state:0",
-      "to": "state:15",
-      "action": "action:openLink",
+      "from": "state:14",
+      "to": "state:14",
+      "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
-      "observedCount": 2,
+      "observedCount": 9,
       "origin": "tool-output"
     },
     {
       "id": "transition:28",
-      "from": "state:15",
-      "to": "state:7",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:29",
-      "from": "state:7",
-      "to": "state:16",
-      "action": "action:loadModel",
-      "args": {
-        "m": "\"振る舞い\"",
-        "r": "\"初版\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:30",
-      "from": "state:16",
-      "to": "state:9",
-      "action": "action:loadAssociations",
-      "args": {
-        "r": "\"欠落\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:31",
-      "from": "state:9",
-      "to": "state:17",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:32",
-      "from": "state:17",
-      "to": "state:17",
-      "action": "action:loadAssociations",
-      "args": {
-        "r": "\"欠落\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:33",
-      "from": "state:17",
-      "to": "state:17",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"不明\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:34",
-      "from": "state:17",
-      "to": "state:18",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"不明\", model: \"構造\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:35",
-      "from": "state:18",
-      "to": "state:19",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:36",
-      "from": "state:19",
-      "to": "state:9",
-      "action": "action:openLink",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:37",
-      "from": "state:9",
-      "to": "state:3",
-      "action": "action:selectElement",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:38",
-      "from": "state:3",
-      "to": "state:3",
-      "action": "action:loadAssociations",
-      "args": {
-        "r": "\"正常\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:39",
-      "from": "state:3",
-      "to": "state:3",
-      "action": "action:selectElement",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:40",
-      "from": "state:4",
-      "to": "state:20",
-      "action": "action:loadModel",
-      "args": {
-        "m": "\"構造\"",
-        "r": "\"改版\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:41",
-      "from": "state:20",
-      "to": "state:20",
+      "from": "state:14",
+      "to": "state:14",
       "action": "action:loadAssociations",
       "args": {
         "r": "\"欠落\""
@@ -1531,92 +1329,237 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:42",
-      "from": "state:0",
-      "to": "state:21",
-      "action": "action:loadModel",
-      "args": {
-        "m": "\"構造\"",
-        "r": "\"重複\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:43",
-      "from": "state:21",
-      "to": "state:22",
+      "id": "transition:29",
+      "from": "state:14",
+      "to": "state:14",
       "action": "action:loadAssociations",
       "args": {
-        "r": "\"欠落\""
+        "r": "\"初版\""
       },
-      "observedCount": 1,
+      "observedCount": 3,
       "origin": "tool-output"
     },
     {
-      "id": "transition:44",
-      "from": "state:22",
-      "to": "state:23",
+      "id": "transition:30",
+      "from": "state:14",
+      "to": "state:14",
+      "action": "action:loadModel",
+      "args": {
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:31",
+      "from": "state:14",
+      "to": "state:15",
       "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
-      "observedCount": 1,
+      "observedCount": 5,
       "origin": "tool-output"
     },
     {
-      "id": "transition:45",
-      "from": "state:23",
-      "to": "state:23",
+      "id": "transition:32",
+      "from": "state:15",
+      "to": "state:15",
       "action": "action:loadAssociations",
       "args": {
         "r": "\"欠落\""
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
-      "id": "transition:46",
-      "from": "state:23",
-      "to": "state:24",
+      "id": "transition:33",
+      "from": "state:15",
+      "to": "state:16",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
+        "m": "\"モデルA\"",
         "r": "\"改版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:47",
-      "from": "state:24",
-      "to": "state:25",
-      "action": "action:selectElement",
+      "id": "transition:34",
+      "from": "state:16",
+      "to": "state:16",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
+        "r": "\"欠落\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:48",
-      "from": "state:25",
-      "to": "state:26",
+      "id": "transition:35",
+      "from": "state:16",
+      "to": "state:17",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:36",
+      "from": "state:0",
+      "to": "state:18",
+      "action": "action:loadAssociations",
+      "args": {
+        "r": "\"欠落\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:37",
+      "from": "state:18",
+      "to": "state:19",
       "action": "action:loadModel",
       "args": {
-        "m": "\"振る舞い\"",
+        "m": "\"モデルB\"",
         "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:49",
-      "from": "state:26",
+      "id": "transition:38",
+      "from": "state:19",
       "to": "state:20",
       "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"x\", model: \"モデルA\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:39",
+      "from": "state:20",
+      "to": "state:20",
+      "action": "action:loadModel",
+      "args": {
+        "m": "\"モデルA\"",
+        "r": "\"重複\""
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:40",
+      "from": "state:20",
+      "to": "state:14",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:41",
+      "from": "state:15",
+      "to": "state:15",
+      "action": "action:loadAssociations",
+      "args": {
+        "r": "\"初版\""
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:42",
+      "from": "state:15",
+      "to": "state:14",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 3,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:43",
+      "from": "state:14",
+      "to": "state:14",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:44",
+      "from": "state:15",
+      "to": "state:20",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルA\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:45",
+      "from": "state:20",
+      "to": "state:21",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"x\", model: \"不明\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:46",
+      "from": "state:21",
+      "to": "state:14",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:47",
+      "from": "state:14",
+      "to": "state:20",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルA\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:48",
+      "from": "state:20",
+      "to": "state:20",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルA\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:49",
+      "from": "state:20",
+      "to": "state:20",
+      "action": "action:loadModel",
+      "args": {
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
@@ -1624,76 +1567,54 @@
     {
       "id": "transition:50",
       "from": "state:20",
-      "to": "state:20",
-      "action": "action:loadModel",
+      "to": "state:15",
+      "action": "action:openLink",
       "args": {
-        "m": "\"振る舞い\"",
-        "r": "\"初版\""
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:51",
-      "from": "state:20",
-      "to": "state:20",
-      "action": "action:selectElement",
-      "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:52",
-      "from": "state:20",
-      "to": "state:27",
+      "id": "transition:51",
+      "from": "state:15",
+      "to": "state:15",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
+        "m": "\"モデルB\"",
         "r": "\"初版\""
       },
       "observedCount": 2,
       "origin": "tool-output"
     },
     {
-      "id": "transition:53",
-      "from": "state:27",
-      "to": "state:27",
-      "action": "action:loadAssociations",
-      "args": {
-        "r": "\"欠落\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:54",
-      "from": "state:27",
-      "to": "state:28",
-      "action": "action:selectElement",
-      "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:55",
-      "from": "state:28",
-      "to": "state:5",
+      "id": "transition:52",
+      "from": "state:15",
+      "to": "state:15",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
+        "m": "\"モデルA\"",
         "r": "\"重複\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:56",
-      "from": "state:1",
-      "to": "state:1",
+      "id": "transition:53",
+      "from": "state:0",
+      "to": "state:22",
+      "action": "action:loadModel",
+      "args": {
+        "m": "\"モデルA\"",
+        "r": "\"初版\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:54",
+      "from": "state:22",
+      "to": "state:23",
       "action": "action:loadAssociations",
       "args": {
         "r": "\"欠落\""
@@ -1702,12 +1623,33 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:57",
-      "from": "state:2",
-      "to": "state:2",
-      "action": "action:loadModel",
+      "id": "transition:55",
+      "from": "state:23",
+      "to": "state:23",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"振る舞い\"",
+        "r": "\"初版\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:56",
+      "from": "state:23",
+      "to": "state:24",
+      "action": "action:openLink",
+      "args": {
+        "r": "{ element: \"不明\", model: \"モデルA\" }"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:57",
+      "from": "state:24",
+      "to": "state:24",
+      "action": "action:loadAssociations",
+      "args": {
         "r": "\"初版\""
       },
       "observedCount": 1,
@@ -1715,22 +1657,22 @@
     },
     {
       "id": "transition:58",
-      "from": "state:3",
-      "to": "state:3",
-      "action": "action:loadAssociations",
+      "from": "state:24",
+      "to": "state:25",
+      "action": "action:openLink",
       "args": {
-        "r": "\"欠落\""
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:59",
-      "from": "state:3",
-      "to": "state:20",
+      "from": "state:25",
+      "to": "state:26",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
+        "m": "\"モデルA\"",
         "r": "\"改版\""
       },
       "observedCount": 1,
@@ -1738,22 +1680,22 @@
     },
     {
       "id": "transition:60",
-      "from": "state:20",
-      "to": "state:29",
+      "from": "state:26",
+      "to": "state:26",
       "action": "action:openLink",
       "args": {
-        "r": "{ element: \"不明\", model: \"構造\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:61",
-      "from": "state:29",
+      "from": "state:26",
       "to": "state:26",
-      "action": "action:openLink",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
@@ -1761,181 +1703,214 @@
     {
       "id": "transition:62",
       "from": "state:26",
-      "to": "state:26",
-      "action": "action:loadAssociations",
+      "to": "state:27",
+      "action": "action:openLink",
       "args": {
-        "r": "\"正常\""
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:63",
-      "from": "state:26",
-      "to": "state:20",
-      "action": "action:selectElement",
+      "from": "state:27",
+      "to": "state:27",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:64",
-      "from": "state:15",
-      "to": "state:30",
-      "action": "action:loadModel",
+      "from": "state:27",
+      "to": "state:27",
+      "action": "action:openLink",
       "args": {
-        "m": "\"振る舞い\"",
-        "r": "\"初版\""
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:65",
-      "from": "state:30",
-      "to": "state:30",
-      "action": "action:loadModel",
+      "from": "state:27",
+      "to": "state:28",
+      "action": "action:openLink",
       "args": {
-        "m": "\"振る舞い\"",
-        "r": "\"初版\""
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:66",
-      "from": "state:30",
-      "to": "state:16",
-      "action": "action:openLink",
+      "from": "state:28",
+      "to": "state:28",
+      "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "transition:67",
-      "from": "state:16",
-      "to": "state:31",
-      "action": "action:loadModel",
+      "from": "state:28",
+      "to": "state:28",
+      "action": "action:loadAssociations",
       "args": {
-        "m": "\"構造\"",
-        "r": "\"改版\""
+        "r": "\"欠落\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:68",
-      "from": "state:31",
-      "to": "state:32",
+      "from": "state:28",
+      "to": "state:28",
       "action": "action:loadModel",
       "args": {
-        "m": "\"構造\"",
-        "r": "\"初版\""
+        "m": "\"モデルA\"",
+        "r": "\"改版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:69",
-      "from": "state:32",
-      "to": "state:33",
-      "action": "action:selectElement",
+      "from": "state:28",
+      "to": "state:28",
+      "action": "action:openLink",
       "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
+        "r": "{ element: \"x\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:70",
-      "from": "state:33",
-      "to": "state:32",
-      "action": "action:openLink",
+      "from": "state:28",
+      "to": "state:29",
+      "action": "action:loadModel",
       "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:71",
-      "from": "state:32",
-      "to": "state:11",
-      "action": "action:loadAssociations",
+      "from": "state:29",
+      "to": "state:29",
+      "action": "action:loadModel",
       "args": {
-        "r": "\"正常\""
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
       },
-      "observedCount": 1,
+      "observedCount": 3,
       "origin": "tool-output"
     },
     {
       "id": "transition:72",
-      "from": "state:12",
-      "to": "state:11",
-      "action": "action:follow",
+      "from": "state:29",
+      "to": "state:17",
+      "action": "action:openLink",
       "args": {
-        "target": "{ element: \"貸出\", model: \"構造\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:73",
-      "from": "state:11",
-      "to": "state:34",
-      "action": "action:openLink",
+      "from": "state:17",
+      "to": "state:17",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"不明\", model: \"構造\" }"
+        "r": "\"初版\""
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "transition:74",
-      "from": "state:34",
-      "to": "state:35",
-      "action": "action:openLink",
+      "from": "state:17",
+      "to": "state:17",
+      "action": "action:loadAssociations",
       "args": {
-        "r": "{ element: \"蔵書\", model: \"構造\" }"
+        "r": "\"欠落\""
       },
-      "observedCount": 1,
+      "observedCount": 4,
       "origin": "tool-output"
     },
     {
       "id": "transition:75",
-      "from": "state:35",
-      "to": "state:11",
+      "from": "state:17",
+      "to": "state:16",
       "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
+        "r": "{ element: \"y\", model: \"モデルA\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:76",
-      "from": "state:11",
-      "to": "state:12",
-      "action": "action:selectElement",
+      "from": "state:16",
+      "to": "state:17",
+      "action": "action:openLink",
       "args": {
-        "r": "{ element: \"貸出\", model: \"振る舞い\" }"
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:77",
-      "from": "state:12",
-      "to": "state:11",
-      "action": "action:openLink",
+      "from": "state:17",
+      "to": "state:29",
+      "action": "action:selectElement",
       "args": {
-        "r": "{ element: \"貸出\", model: \"構造\" }"
+        "r": "{ element: \"x\", model: \"モデルA\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:78",
+      "from": "state:29",
+      "to": "state:17",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:79",
+      "from": "state:17",
+      "to": "state:17",
+      "action": "action:selectElement",
+      "args": {
+        "r": "{ element: \"x\", model: \"モデルB\" }"
       },
       "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:80",
+      "from": "state:17",
+      "to": "state:17",
+      "action": "action:loadModel",
+      "args": {
+        "m": "\"モデルB\"",
+        "r": "\"初版\""
+      },
+      "observedCount": 4,
       "origin": "tool-output"
     }
   ]

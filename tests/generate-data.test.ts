@@ -271,6 +271,18 @@ describe("state labels", () => {
     expect(labelText(label({ copies: { "#map": [["c1", "x"]] }, members: { "#map": [] } }))).toBe("c1: x | members: empty");
   });
 
+  it("lists the groups in the order their first variables are declared", () => {
+    const label = stateLabeler(["phase", "status", "day", "holder"], { phase: null, status: "CopyId", day: null, holder: "CopyId" });
+    const values = { phase: "open", status: { "#map": [["c1", "Loaned"]] }, day: { "#bigint": "3" }, holder: { "#map": [["c1", "m1"]] } };
+    expect(label(values)).toEqual([["phase=open"], ["c1: Loaned(m1)"], ["day=3"]]);
+  });
+
+  it("shows the items of a list like other values", () => {
+    const label = stateLabeler(["queue"], { queue: null }, { Loaned: "貸出中" });
+    expect(label({ queue: ["m1", variant("Loaned")] })).toEqual([["queue=[m1, 貸出中]"]]);
+    expect(label({ queue: [] })).toEqual([["queue=[]"]]);
+  });
+
   it("disambiguates colliding labels by state number", () => {
     const trace: ItfState[] = [{ x: "1", "mbt::actionTaken": "init" }, { x: { "#bigint": "1" }, "mbt::actionTaken": "inc" }];
     const [states] = buildStateGraph([trace], ["x"], ACTIONS, stateLabeler(["x"], {}));

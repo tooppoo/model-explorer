@@ -12,13 +12,15 @@
     "invariants": [
       "resolutionIsUnique",
       "focusResolves",
-      "unresolvedDoesNotResolve"
+      "unresolvedDoesNotResolve",
+      "validAssociationsResolve",
+      "staleAssociationsDoNotResolve"
     ],
     "simulation": {
-      "seed": "0x2e",
+      "seed": "0x780b26",
       "maxSamples": 2000,
-      "maxSteps": 16,
-      "traces": 6
+      "maxSteps": 40,
+      "traces": 3
     }
   },
   "correspondences": "correspondences.manual.json"
