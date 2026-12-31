@@ -8,17 +8,17 @@ export const ja: Messages = {
   back: "← 戻る",
   forward: "進む →",
   historyNav: "履歴",
-  modelSelect: "モデル",
+  projectSelect: "プロジェクト",
 
   load: {
-    manifest: "モデル一覧",
+    manifest: "プロジェクト一覧",
     alloy: "Alloy の構造",
     quint: "Quint の状態遷移",
-    loadingManifest: "モデル一覧を読み込み中…",
+    loadingManifest: "プロジェクト一覧を読み込み中…",
     loadingView: (what) => `${what}を読み込み中…`,
-    noData: (what) => `このモデルには${what}のデータがありません。`,
-    unknownModel: (id) => `モデル ${id} はモデル一覧にありません。次のモデルを開けます:`,
-    noModels: "モデル一覧にモデルがありません。npm run generate:data を実行してください。",
+    noData: (what) => `このプロジェクトには${what}のデータがありません。`,
+    unknownProject: (id) => `プロジェクト ${id} はありません。次のプロジェクトを開けます:`,
+    noProjects: "プロジェクト一覧が空です。rhizome.json にディレクトリを追加し、npm run generate:data を実行してください。",
     couldNotLoad: (what) => `${what}を読み込めませんでした。`,
     unexpected: (error) => `予期しないエラー: ${error}`,
     reason: {

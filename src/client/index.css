@@ -28,8 +28,8 @@ button { font: inherit; cursor: pointer; }
 .tabs button, .history-nav button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; }
 .tabs button.active { background: var(--accent); border-color: var(--accent); color: white; }
 .history-nav button:disabled { opacity: 0.4; cursor: default; }
-.model-bar { display: flex; align-items: baseline; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.model-description { color: var(--muted); }
+.project-bar { display: flex; align-items: baseline; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.project-description { color: var(--muted); }
 
 .view { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--sidebar-width, 280px) 6px minmax(0, 1fr) 6px var(--detail-width, 440px); }
 .sidebar, .detail { overflow: auto; background: var(--panel); padding: 8px 12px; }

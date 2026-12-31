@@ -170,25 +170,25 @@ describe("explorer navigation", () => {
     });
   });
 
-  it("drops the selection when the model changes, since both models may use the same element id", () => {
+  it("drops the selection when the project changes, since both projects may use the same element id", () => {
     withExplorer((ex, h) => {
       step(() => ex.navigate("quint", "action:init"));
       step(() => ex.switchView("alloy"));
-      step(() => ex.switchModel("other"));
-      expect([ex.model(), ex.view(), ex.selected("alloy"), ex.selected("quint")]).toEqual(["other", "alloy", null, null]);
+      step(() => ex.switchProject("other"));
+      expect([ex.project(), ex.view(), ex.selected("alloy"), ex.selected("quint")]).toEqual(["other", "alloy", null, null]);
       step(() => ex.navigate("quint", "action:init"));
-      expect(h.url()).toBe("#model=other&view=quint&sel=action%3Ainit");
+      expect(h.url()).toBe("#project=other&view=quint&sel=action%3Ainit");
     });
   });
 
-  it("goes back to the model an element was selected in", () => {
+  it("goes back to the project an element was selected in", () => {
     withExplorer((ex) => {
       step(() => ex.select("sig:Copy"));
-      step(() => ex.switchModel("other"));
+      step(() => ex.switchProject("other"));
       step(() => ex.back());
-      expect([ex.model(), ex.selected("alloy")]).toEqual([null, "sig:Copy"]);
+      expect([ex.project(), ex.selected("alloy")]).toEqual([null, "sig:Copy"]);
       step(() => ex.forward());
-      expect([ex.model(), ex.selected("alloy")]).toEqual(["other", null]);
+      expect([ex.project(), ex.selected("alloy")]).toEqual(["other", null]);
     });
   });
 
@@ -241,20 +241,20 @@ describe("explorer navigation", () => {
 });
 
 describe("location hash", () => {
-  it("round-trips any model, view and selection", () => {
+  it("round-trips any project, view and selection", () => {
     for (const l of [
-      { model: null, view: "alloy", id: null },
-      { model: null, view: "quint", id: "state:12" },
-      { model: "library-lending", view: "alloy", id: "rel:Loan.copy" },
-      { model: "a&b=c #d", view: "quint", id: "a&b=c #d" },
+      { project: null, view: "alloy", id: null },
+      { project: null, view: "quint", id: "state:12" },
+      { project: "library-lending", view: "alloy", id: "rel:Loan.copy" },
+      { project: "a&b=c #d", view: "quint", id: "a&b=c #d" },
     ] as const) {
       expect(parseLocationHash(locationHash(l))).toEqual(l);
     }
   });
 
   it("falls back to the first view for a missing or unknown view", () => {
-    expect(parseLocationHash("")).toEqual({ model: null, view: "alloy", id: null });
-    expect(parseLocationHash("#view=other&sel=x")).toEqual({ model: null, view: "alloy", id: "x" });
+    expect(parseLocationHash("")).toEqual({ project: null, view: "alloy", id: null });
+    expect(parseLocationHash("#view=other&sel=x")).toEqual({ project: null, view: "alloy", id: "x" });
   });
 });
 

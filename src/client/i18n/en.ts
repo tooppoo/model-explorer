@@ -9,17 +9,17 @@ export const en = {
   back: "← Back",
   forward: "Forward →",
   historyNav: "History",
-  modelSelect: "Model",
+  projectSelect: "Project",
 
   load: {
-    manifest: "the model manifest",
+    manifest: "the project list",
     alloy: "Alloy structure",
     quint: "Quint state-transition",
-    loadingManifest: "Loading manifest…",
+    loadingManifest: "Loading the project list…",
     loadingView: (what: string) => `Loading ${what}…`,
-    noData: (what: string) => `This model has no ${what} data.`,
-    unknownModel: (id: string) => `The manifest has no model ${id}. Models you can open:`,
-    noModels: "The manifest lists no models. Run npm run generate:data.",
+    noData: (what: string) => `This project has no ${what} data.`,
+    unknownProject: (id: string) => `There is no project ${id}. Projects you can open:`,
+    noProjects: "The project list is empty. Add project directories to rhizome.json and run npm run generate:data.",
     couldNotLoad: (what: string) => `Could not load ${what}.`,
     unexpected: (error: string) => `Unexpected error: ${error}`,
     reason: {

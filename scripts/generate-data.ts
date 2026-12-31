@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Generate Model Explorer display JSON from the models under models/ and specs/.
+ * Generate Model Explorer display JSON from the projects listed in rhizome.json.
  *
- * For every <root>/<name>/model.json this runs the model tools, extracts the
+ * For every project directory's model.json this runs the model tools, extracts the
  * structure, and writes public/data/<id>.alloy.json, public/data/<id>.quint.json
  * and public/data/manifest.json.
  *
@@ -47,8 +47,8 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const GENERATOR = "scripts/generate-data.ts";
-/** Directories whose subdirectories each hold one model, in the order the explorer lists them. */
-const MODEL_ROOTS = ["models", "specs"];
+/** Lists the project directories, relative to the root, in the order the explorer offers them. */
+const PROJECTS_FILE = "rhizome.json";
 const ENVELOPE_VERSION = "1";
 
 type Category = "usage" | "input" | "environment" | "filesystem" | "internal";
@@ -1013,32 +1013,55 @@ function withTempDir<T>(build: (dir: string) => T): T {
   }
 }
 
-/** Every model directory with its config. Outputs are named by model id, so ids must differ. */
-function loadConfigs(): [string, ModelConfig][] {
+/** The project directories PROJECTS_FILE lists. */
+function projectDirs(): string[] {
+  const invalid = (detail: string) =>
+    new GenerationError(
+      "CONFIG_INVALID", "input", `Project list is invalid: ${detail}`,
+      `List the project directories as {"projects": ["models/library-lending"]}.`, PROJECTS_FILE,
+    );
+  const path = join(ROOT, PROJECTS_FILE);
+  if (!existsSync(path)) throw invalid("the file does not exist");
+  let list: Json;
+  try {
+    list = JSON.parse(readText(path));
+  } catch (e) {
+    throw invalid((e as Error).message);
+  }
+  const projects = isObject(list) ? list.projects : undefined;
+  if (!Array.isArray(projects) || !projects.every((p) => typeof p === "string")) throw invalid(`"projects" must be an array of directories`);
+  return projects.map((p) => resolve(ROOT, p));
+}
+
+/** Every project directory with its config. Outputs are named by config id, so ids must differ. */
+function loadProjects(): [string, ModelConfig][] {
   const byId = new Map<string, [string, ModelConfig]>();
-  for (const root of MODEL_ROOTS.map((r) => join(ROOT, r)).filter((r) => existsSync(r))) {
-    for (const name of readdirSync(root).sort(compareStrings)) {
-      const configPath = join(root, name, "model.json");
-      if (!existsSync(configPath)) continue;
-      const config = loadConfig(configPath);
-      const other = byId.get(config.id);
-      if (other) {
-        throw new GenerationError(
-          "CONFIG_INVALID", "input", `Model id '${config.id}' is already used by ${rel(other[0])}.`,
-          "Give each model.json its own id.", rel(configPath),
-        );
-      }
-      byId.set(config.id, [dirname(configPath), config]);
+  for (const dir of projectDirs()) {
+    const configPath = join(dir, "model.json");
+    if (!existsSync(configPath)) {
+      throw new GenerationError(
+        "CONFIG_INVALID", "input", `Project directory '${rel(dir)}' has no model.json.`,
+        "Correct the directory or add its model.json.", PROJECTS_FILE,
+      );
     }
+    const config = loadConfig(configPath);
+    const other = byId.get(config.id);
+    if (other) {
+      throw new GenerationError(
+        "CONFIG_INVALID", "input", `Project id '${config.id}' is already used by ${rel(other[0])}.`,
+        `List each directory once in ${PROJECTS_FILE}, and give each model.json its own id.`, rel(configPath),
+      );
+    }
+    byId.set(config.id, [dir, config]);
   }
   return [...byId.values()];
 }
 
-/** Return {relative output path: JSON text} for every model. */
+/** Return {relative output path: JSON text} for every project. */
 function generate(): Record<string, string> {
   const outputs: Record<string, string> = {};
   const manifest: ModelManifest = { contractVersion: CONTRACT_VERSION, models: [] };
-  for (const [modelDir, config] of loadConfigs()) {
+  for (const [modelDir, config] of loadProjects()) {
     const alloy = withTempDir((tmp) => buildAlloyView(modelDir, config, tmp));
     const quint = withTempDir((tmp) => buildQuintView(modelDir, config, tmp));
     attachCorrespondences(modelDir, config, alloy, quint);
@@ -1097,7 +1120,10 @@ interface Args {
 const USAGE = `usage: ${PROG} [-h] [--format {${FORMATS.join(",")}}] [--dry-run]`;
 const HELP = `${USAGE}
 
-Regenerate public/data/*.json from ${MODEL_ROOTS.map((r) => `${r}/*/model.json`).join(" and ")} using the Alloy and Quint CLIs.
+Regenerate public/data/*.json using the Alloy and Quint CLIs, from the project
+directories listed in ${PROJECTS_FILE}: {"projects": ["<directory>", ...]}. Directories are
+relative to the repository root and each holds a model.json. The explorer offers
+the projects in the listed order.
 
 options:
   -h, --help            show this help message and exit

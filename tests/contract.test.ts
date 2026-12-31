@@ -9,11 +9,12 @@ const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf-8"));
 describe("generated data in public/data", () => {
   const manifest = parseManifest(read("public/data/manifest.json"));
 
-  it("lists the sample first, then rhizome's own specification, each with both views", () => {
-    expect(manifest.models.map((m) => [m.id, Object.keys(m.views).sort()])).toEqual([
-      ["library-lending", ["alloy", "quint"]],
-      ["rhizome-association", ["alloy", "quint"]],
-    ]);
+  it("lists the projects of rhizome.json in order, each with both views", () => {
+    const { projects } = read("rhizome.json") as { projects: string[] };
+    expect(projects.length).toBeGreaterThan(1);
+    expect(manifest.models.map((m) => [m.id, Object.keys(m.views).sort()])).toEqual(
+      projects.map((dir) => [(read(`${dir}/model.json`) as { id: string }).id, ["alloy", "quint"]]),
+    );
   });
 
   for (const model of manifest.models) {

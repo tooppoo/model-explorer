@@ -58,20 +58,20 @@ export function App() {
 
   // Async memos: each read below suspends until its fetch lands; <Loading> shows the fallback meanwhile.
   const manifest = createMemo(() => loadJson(dataUrl("manifest.json"), parseManifest));
-  const models = (): ModelManifest["models"] => {
+  const projects = (): ModelManifest["models"] => {
     const m = manifest();
     return m.ok ? m.data.models : [];
   };
-  const model = createMemo(() => {
-    const id = explorer.model();
-    return id === null ? models()[0] : models().find((x) => x.id === id);
+  const project = createMemo(() => {
+    const id = explorer.project();
+    return id === null ? projects()[0] : projects().find((x) => x.id === id);
   });
   const alloy = createMemo(() => {
-    const file = model()?.views.alloy;
+    const file = project()?.views.alloy;
     return file ? loadJson(dataUrl(file), parseAlloyView) : undefined;
   });
   const quint = createMemo(() => {
-    const file = model()?.views.quint;
+    const file = project()?.views.quint;
     return file ? loadJson(dataUrl(file), parseQuintView) : undefined;
   });
   const ids = (lists: { id: string }[][]) => new Set(lists.flat().map((x) => x.id));
@@ -122,19 +122,19 @@ export function App() {
         <Loading fallback={<p class="empty">{t.load.loadingManifest}</p>}>
           <Switch>
             <Match when={manifestFailure()}>{(r) => <LoadError what={t.load.manifest} result={r()} />}</Match>
-            <Match when={!models().length}>
+            <Match when={!projects().length}>
               <p class="empty" role="status">
-                {t.load.noModels}
+                {t.load.noProjects}
               </p>
             </Match>
-            <Match when={!model()}>
+            <Match when={!project()}>
               <div class="error" role="alert">
-                {t.load.unknownModel(explorer.model() ?? "")}
+                {t.load.unknownProject(explorer.project() ?? "")}
                 <ul>
-                  <For each={models()}>
+                  <For each={projects()}>
                     {(x) => (
                       <li>
-                        <button type="button" class="link" onClick={() => explorer.switchModel(x.id)}>
+                        <button type="button" class="link" onClick={() => explorer.switchProject(x.id)}>
                           {x.title}
                         </button>
                       </li>
@@ -143,27 +143,28 @@ export function App() {
                 </ul>
               </div>
             </Match>
-            <Match when={model()}>
-              {(m) => (
+            <Match when={project()}>
+              {(p) => (
                 <>
-                  <div class="model-bar">
-                    <Show when={models().length > 1} fallback={<strong class="model-title">{m().title}</strong>}>
-                      <select aria-label={t.modelSelect} value={m().id} onChange={(e) => explorer.switchModel(e.currentTarget.value)}>
-                        <For each={models()}>{(x) => <option value={x.id}>{x.title}</option>}</For>
+                  <div class="project-bar">
+                    <Show when={projects().length > 1} fallback={<strong>{p().title}</strong>}>
+                      <label for="project-select">{t.projectSelect}</label>
+                      <select id="project-select" value={p().id} onChange={(e) => explorer.switchProject(e.currentTarget.value)}>
+                        <For each={projects()}>{(x) => <option value={x.id}>{x.title}</option>}</For>
                       </select>
                     </Show>
-                    <span class="model-description">{m().description}</span>
+                    <span class="project-description">{p().description}</span>
                   </div>
                   <Switch>
                     <Match when={explorer.view() === "alloy"}>
-                      <Loading fallback={<p class="empty">{t.load.loadingView(t.load.alloy)}</p>}>
+                      <Loading on={p().id} fallback={<p class="empty">{t.load.loadingView(t.load.alloy)}</p>}>
                         <ViewSlot what={t.load.alloy} result={alloy()}>
                           {(data) => <AlloyView data={data} quintIds={quintIds()} explorer={explorer} />}
                         </ViewSlot>
                       </Loading>
                     </Match>
                     <Match when={explorer.view() === "quint"}>
-                      <Loading fallback={<p class="empty">{t.load.loadingView(t.load.quint)}</p>}>
+                      <Loading on={p().id} fallback={<p class="empty">{t.load.loadingView(t.load.quint)}</p>}>
                         <ViewSlot what={t.load.quint} result={quint()}>
                           {(data) => <QuintView data={data} alloyIds={alloyIds()} explorer={explorer} />}
                         </ViewSlot>

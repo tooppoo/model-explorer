@@ -29,7 +29,7 @@ const span = {
 /**
  * How an element entered the data:
  * - tool-output: structured output of the model tool (Alloy's parser and receipt, Quint IR / ITF)
- * - manual-annotation: hand-written auxiliary data under models/
+ * - manual-annotation: hand-written auxiliary data in a project directory
  */
 const origin = {
   enum: ["tool-output", "manual-annotation"],

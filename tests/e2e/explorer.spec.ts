@@ -101,7 +101,7 @@ test("graph zoom and pan change the viewport", async ({ page }) => {
 test("load failures are shown instead of a blank page", async ({ page }) => {
   await page.route("**/data/manifest.json", (r) => r.fulfill({ status: 500, body: "" }));
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("Could not load the model manifest");
+  await expect(page.getByRole("alert")).toContainText("Could not load the project list");
 
   await page.unroute("**/data/manifest.json");
   await page.route("**/data/library-lending.quint.json", (r) => r.fulfill({ status: 200, body: '{"kind":"quint"}' }));

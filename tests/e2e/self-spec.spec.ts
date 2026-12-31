@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// rhizome's own specification (specs/association), opened as the second model.
+// rhizome's own specification (specs/association), opened as the second project.
 const TITLE = "rhizome の関連付け";
 const detail = (page: Page) => page.getByRole("complementary", { name: "Details" });
 const alloyList = (page: Page) => page.getByRole("navigation", { name: "Alloy elements" });
@@ -8,7 +8,7 @@ const quintList = (page: Page) => page.getByRole("navigation", { name: "Quint el
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("combobox", { name: "Model" }).selectOption(TITLE);
+  await page.getByRole("combobox", { name: "Project" }).selectOption(TITLE);
   await expect(page.locator('g.node[data-id="sig:Association"]')).toBeVisible();
 });
 
@@ -45,24 +45,38 @@ test("a declared correspondence leads to the other view and back", async ({ page
   await expect(detail(page).getByRole("heading", { name: "端点は解決する", exact: true })).toBeVisible();
 });
 
-test("the URL keeps the model, and a selection never moves to another model's element", async ({ page }) => {
+test("the URL keeps the project, and a selection never moves to another project's element", async ({ page }) => {
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
-  // Both models declare action:init.
+  // Both projects declare action:init.
   await quintList(page).getByRole("button", { name: "初期化 (init)" }).click();
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Model" })).toHaveValue("rhizome-association");
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveValue("rhizome-association");
   await expect(detail(page)).toContainText("何も読み込まれておらず、何も選択されていない。");
 
-  await page.getByRole("combobox", { name: "Model" }).selectOption("図書館の貸出");
+  await page.getByRole("combobox", { name: "Project" }).selectOption("図書館の貸出");
   await expect(detail(page).getByRole("heading", { name: "図書館の貸出 — state transitions" })).toBeVisible();
   await page.goBack();
   await expect(detail(page)).toContainText("何も読み込まれておらず、何も選択されていない。");
 });
 
-test("a link to an unknown model is reported and offers the known ones", async ({ page }) => {
-  await page.goto("/#model=no-such-model&view=alloy&sel=sig%3ACopy");
-  await expect(page.getByRole("alert")).toContainText("no-such-model");
+test("a link to an unknown project is reported and offers the known ones", async ({ page }) => {
+  await page.goto("/#project=no-such-project&view=alloy&sel=sig%3ACopy");
+  await expect(page.getByRole("alert")).toContainText("no-such-project");
   await expect(page.locator("g.node")).toHaveCount(0);
   await page.getByRole("alert").getByRole("button", { name: TITLE }).click();
   await expect(page.locator('g.node[data-id="sig:Association"]')).toBeVisible();
+});
+
+test("switching projects says it is loading until the data arrives", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/data/library-lending.*.json", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.getByRole("combobox", { name: "Project" }).selectOption("図書館の貸出");
+  await expect(page.getByText("Loading Alloy structure…")).toBeVisible();
+  await expect(page.locator('g.node[data-id="sig:Association"]')).toHaveCount(0);
+  release();
+  await expect(page.locator('g.node[data-id="sig:Copy"]')).toBeVisible();
 });
