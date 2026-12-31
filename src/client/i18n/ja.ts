@@ -65,6 +65,7 @@ export const ja: Messages = {
     pane: "詳細",
     resize: "詳細ペインの幅を変更",
     column: { from: "遷移元", action: "操作", to: "遷移先", args: "引数" },
+    self: "self",
     identifierTitle: "モデルのソース上の識別子",
     none: "なし",
     missing: (id) => `⚠ データにありません: ${id}`,

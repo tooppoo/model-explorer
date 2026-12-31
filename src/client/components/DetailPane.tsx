@@ -372,10 +372,11 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     return v ? shown(v) : name;
   };
   const stateName = (id: string) => stateLabel(props.data, id);
-  const transitionRow = (x: QuintTransition) => [
-    ref(x.from, <Lines of={stateLines(props.data, x.from)} />),
+  /** A row for the detail of the state `here`, which appears as "self". */
+  const transitionRow = (here: string, x: QuintTransition) => [
+    ref(x.from, <Lines of={x.from === here ? [t.detail.self] : stateLines(props.data, x.from)} />),
     ref(x.id, <Lines of={[actionName(x.action), ...transitionArgs(props.data, x)]} />),
-    ref(x.to, <Lines of={stateLines(props.data, x.to)} />),
+    ref(x.to, <Lines of={x.to === here ? [t.detail.self] : stateLines(props.data, x.to)} />),
   ];
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
@@ -471,7 +472,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               <Show when={activity().outgoing.length} fallback={<p class="muted">{t.detail.noOutgoing}</p>}>
                 <TransitionTable
                   columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
-                  rows={activity().outgoing.map(transitionRow)}
+                  rows={activity().outgoing.map((x) => transitionRow(s().id, x))}
                 />
               </Show>
               <h3>{t.detail.actionsFromHere}</h3>
@@ -494,7 +495,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               <Show when={activity().incoming.length} fallback={<p class="muted">{t.detail.onlyInitial}</p>}>
                 <TransitionTable
                   columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
-                  rows={activity().incoming.map(transitionRow)}
+                  rows={activity().incoming.map((x) => transitionRow(s().id, x))}
                 />
               </Show>
               <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
