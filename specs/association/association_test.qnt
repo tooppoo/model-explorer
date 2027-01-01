@@ -127,6 +127,11 @@ module association_test {
       declared == LINKS,
     })
 
+  run staleAssociationsDoNotBecomeStaleAgainTest = allLoaded
+    .then(loadModelMakingStale("モデルA", ["x"]))
+    .then(loadModelMakingStale("モデルA", ["x"]))
+    .fail()
+
   run reloadingStaleAssociationsRejectsThemTest = allLoaded
     .then(readModel("モデルA", ["x"]))
     .expect(associations == Stale(LINKS))

@@ -199,6 +199,12 @@ assert EndpointsIdentifyOneElement {
   }
 }
 
+// @label 明示されていない関連付けは整形式ではない
+// 出所の制約だけが破れた構造も、整形式とは認めない。
+assert InferredIsNotWellFormed {
+  inferredAssociation implies not wellFormed
+}
+
 // @label 到達できれば関連付けられている
 // 成り立たないことが想定どおり（下の `expect 1`）。グラフ上の到達可能性は
 // 明示的な関連付けの代わりにならない。
@@ -237,6 +243,9 @@ check ResolutionIsUnique for 5 expect 0
 
 // @label 端点が要素を特定することを確認
 check EndpointsIdentifyOneElement for 5 expect 0
+
+// @label 明示されていない関連付けを受け入れないことを確認
+check InferredIsNotWellFormed for 4 expect 0
 
 // @label 到達可能性は関連付けではない（反例が出る想定）
 check ReachableIsAssociated for 4 expect 1
