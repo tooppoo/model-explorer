@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   CONTRACT_VERSION,
+  PROJECT_ID,
   type AlloyCommand,
   type AlloyParagraph,
   type AlloyRelation,
@@ -1008,6 +1009,10 @@ function loadConfig(path: string): ModelConfig {
   for (const key of ["id", "title", "description", "alloy", "quint"]) {
     if (!(key in config)) throw invalid(`missing "${key}"`);
   }
+  if (typeof config.id !== "string" || !new RegExp(PROJECT_ID).test(config.id)) throw invalid(`"id" must match ${PROJECT_ID}`);
+  const simulation = isObject(config.quint) ? config.quint.simulation : undefined;
+  const traces = isObject(simulation) ? simulation.traces : undefined;
+  if (traces !== undefined && !(Number.isInteger(traces) && (traces as number) > 0)) throw invalid(`"traces" must be a positive integer`);
   return config as unknown as ModelConfig;
 }
 

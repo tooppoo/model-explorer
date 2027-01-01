@@ -149,8 +149,9 @@ case "a missing project list stops generation" {
 
 case "projects are taken from any listed directory, in the listed order" {
   $ mkdir -p elsewhere/deep
-  $ mv models/library-lending elsewhere/deep/lending
-  $ echo '{"projects": ["specs/association", "elsewhere/deep/lending"]}' > rhizome.json
+  $ cp -r models/library-lending elsewhere/deep/lending
+  $ sed -i 's/"id": "library-lending"/"id": "z"/' elsewhere/deep/lending/model.json
+  $ echo '{"projects": ["elsewhere/deep/lending", "models/library-lending"]}' > rhizome.json
   $ node scripts/generate-data.ts
   assert {
     exit 0
@@ -159,7 +160,7 @@ case "projects are taken from any listed directory, in the listed order" {
   $ node -p 'JSON.parse(fs.readFileSync("public/data/manifest.json", "utf8")).models.map((m) => m.id).join()'
   assert {
     exit 0
-    stdout text equals "rhizome-association,library-lending\n"
+    stdout text equals "z,library-lending\n"
   }
 }
 
@@ -175,6 +176,40 @@ case "two projects with one id stop generation instead of overwriting each other
     not {
       dir <"public"> exists
     }
+  }
+}
+
+case "a project id that is not a plain name stops generation instead of overwriting another project" {
+  $ cp -r models/library-lending specs/copy
+  $ sed -i 's|"id": "library-lending"|"id": "./library-lending"|' specs/copy/model.json
+  $ echo '{"projects": ["models/library-lending", "specs/copy"]}' > rhizome.json
+  $ ALLOY_BIN=/nonexistent node scripts/generate-data.ts
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[CONFIG_INVALID] (specs/copy/model.json)"
+    stderr text contains "\"id\" must match ^[a-z0-9-]+$"
+    not {
+      dir <"public"> exists
+    }
+  }
+}
+
+case "a number of traces that cannot be shown stops generation" {
+  $ sed -i 's/"maxSteps": 8/"maxSteps": 8, "traces": 0/' models/library-lending/model.json
+  $ ALLOY_BIN=/nonexistent node scripts/generate-data.ts
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "error[CONFIG_INVALID] (models/library-lending/model.json)"
+    stderr text contains "\"traces\" must be a positive integer"
+  }
+  $ sed -i 's/"traces": 0/"traces": 1.5/' models/library-lending/model.json
+  $ ALLOY_BIN=/nonexistent node scripts/generate-data.ts
+  assert {
+    exit 3
+    stdout empty
+    stderr text contains "\"traces\" must be a positive integer"
   }
 }
 

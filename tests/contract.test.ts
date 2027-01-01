@@ -66,6 +66,15 @@ describe("validation rejects inconsistent data", () => {
     expect(() => parseQuintView(broken)).toThrow(DataValidationError);
   });
 
+  it("reports any element declared twice", () => {
+    const alloy = read("public/data/library-lending.alloy.json") as Record<"signatures" | "relations" | "paragraphs" | "commands", unknown[]>;
+    for (const kind of ["signatures", "relations", "paragraphs", "commands"] as const) {
+      const broken = structuredClone(alloy);
+      broken[kind].push(broken[kind][0]);
+      expect(() => parseAlloyView(broken), kind).toThrow(DataValidationError);
+    }
+  });
+
   it("reports a schema violation", () => {
     expect(() => parseManifest({ contractVersion: "9.9.9", models: [] })).toThrow(DataValidationError);
   });

@@ -56,7 +56,7 @@ export const parseAlloyView = parser<AlloyViewData>(alloyViewSchema, "Alloy view
   const structural = new Set([...sigs, ...d.relations.map((r) => r.id)]);
   const paragraphs = new Set(d.paragraphs.map((p) => p.id));
   return [
-    ...duplicateIds([...structural, ...d.paragraphs.map((p) => p.id), ...d.commands.map((c) => c.id)]),
+    ...duplicateIds([...d.signatures, ...d.relations, ...d.paragraphs, ...d.commands].map((e) => e.id)),
     ...danglingRefs("signature", d.signatures.flatMap((s) => (s.parent ? [[s.id, s.parent]] : [])), sigs),
     ...danglingRefs("signature", d.relations.flatMap((r) => [[r.id, r.from], [r.id, r.to]] as [string, string][]), sigs),
     ...danglingRefs("element", d.paragraphs.flatMap((p) => p.references.map((r) => [p.id, r] as [string, string])), structural),
