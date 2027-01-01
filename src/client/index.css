@@ -101,14 +101,16 @@ dd { margin: 0; word-break: break-word; }
 .source pre div { padding: 0 8px; white-space: pre; }
 .source pre div.in-span { background: var(--accent-soft); }
 .source .ln { display: inline-block; width: 3em; color: var(--muted); user-select: none; }
-.table-scroll { overflow-x: auto; }
-table.transitions { border-collapse: collapse; }
+.table-scroll { overflow: auto; max-height: 60vh; }
+/* Collapsed borders would scroll away from the sticky headings. */
+table.transitions { border-collapse: separate; border-spacing: 0; }
 table.transitions th, table.transitions td { white-space: nowrap; text-align: left; padding: 3px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.transitions :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
 table.transitions :is(th, td):first-child { padding-left: 0; }
 table.transitions .ref { text-align: left; }
 .line { display: block; }
-table.transitions th { font-size: 13px; font-weight: 600; color: var(--muted); }
+table.transitions th { position: sticky; top: 0; background: var(--panel); font-size: 13px; font-weight: 600; color: var(--muted); }
+table.transitions th span { position: sticky; left: 0; }
 table.instance { border-collapse: collapse; font-size: 13.5px; font-family: ui-monospace, monospace; }
 table.instance td { border-bottom: 1px solid var(--line); padding: 2px 8px 2px 0; }
 

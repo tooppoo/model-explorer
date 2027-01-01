@@ -123,14 +123,14 @@ export function Lines(props: { of: string[] }) {
   return <For each={props.of}>{(line) => <span class="line">{line}</span>}</For>;
 }
 
-/** Rows of links, one cell per column; lines never wrap, so the table scrolls sideways instead. */
+/** Rows of links, one cell per column; lines never wrap, so the table scrolls sideways instead, with its headings in view. */
 function TransitionTable(props: { columns: string[]; rows: JSX.Element[][] }) {
   return (
     <div class="table-scroll">
       <table class="transitions">
         <thead>
           <tr>
-            <For each={props.columns}>{(c) => <th scope="col">{c}</th>}</For>
+            <For each={props.columns}>{(c) => <th scope="col"><span>{c}</span></th>}</For>
           </tr>
         </thead>
         <tbody>

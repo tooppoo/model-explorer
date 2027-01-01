@@ -288,6 +288,31 @@ test("observed transitions are tables with a line per state entry and argument, 
   expect(stateLines).toContain(JSON.stringify(await lines(first.nth(2))));
 });
 
+test("a long transition table scrolls inside itself, under its column headings", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.goto("/#view=quint&sel=action%3Aborrow");
+  const scroller = detail(page).locator(".table-scroll");
+  const headings = scroller.locator("th");
+  await expect(headings).toHaveText(["From", "Arguments", "To"]);
+  await scroller.scrollIntoViewIfNeeded();
+  const pane = await detail(page).evaluate((e) => e.scrollTop);
+
+  await scroller.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(scroller.locator("tbody tr").last()).toBeInViewport();
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await detail(page).evaluate((e) => e.scrollTop)).toBe(pane);
+  // Each heading is still at the top of the table and not covered by a row.
+  const onTop = await headings.evaluateAll((all) =>
+    all.map((th) => {
+      const box = th.getBoundingClientRect();
+      const table = th.closest(".table-scroll")!.getBoundingClientRect();
+      return Math.abs(box.top - table.top) < 2 && document.elementFromPoint(Math.min(box.left + 2, table.right - 2), box.top + box.height / 2)?.closest("th") === th;
+    }),
+  );
+  expect(onTop).toEqual([true, true, true]);
+});
+
 test("a transition shows the states at its ends with a line per state entry", async ({ page }) => {
   const transition = quint.transitions[0]!;
   await page.goto(`/#view=quint&sel=${encodeURIComponent(transition.id)}`);
