@@ -1,4 +1,4 @@
-import { createSignal, createStore, onCleanup } from "solid-js";
+import { createSignal, createStore, onCleanup, untrack } from "solid-js";
 import type {
   AlloyCommand,
   AlloyParagraph,
@@ -169,24 +169,26 @@ export function quintHighlight(d: QuintViewData, id: string | null): Set<string>
 // -------------------------------------------------------- selection state
 
 export interface Location {
+  /** The project's id, or null for the first project in the manifest. */
+  project: string | null;
   view: ViewKind;
   id: string | null;
 }
 
 const VIEW_KINDS: readonly ViewKind[] = ["alloy", "quint"];
 
-/** The URL hash of a location, e.g. `#view=quint&sel=state%3A2`. */
+/** The URL hash of a location, e.g. `#project=library-lending&view=quint&sel=state%3A2`. */
 export function locationHash(l: Location): string {
-  const q = new URLSearchParams({ view: l.view });
+  const q = new URLSearchParams({ ...(l.project === null ? {} : { project: l.project }), view: l.view });
   if (l.id !== null) q.set("sel", l.id);
   return `#${q}`;
 }
 
-/** The location a URL hash names. An unknown view falls back to the first; ids are checked by the views. */
+/** The location a URL hash names. An unknown view falls back to the first; project and element ids are checked against the data. */
 export function parseLocationHash(hash: string): Location {
   const q = new URLSearchParams(hash.replace(/^#/, ""));
   const view = VIEW_KINDS.find((v) => v === q.get("view")) ?? VIEW_KINDS[0]!;
-  return { view, id: q.get("sel") || null };
+  return { project: q.get("project") || null, view, id: q.get("sel") || null };
 }
 
 /**
@@ -223,10 +225,11 @@ export function browserHistory(win: Window = window): HistoryPort {
   };
 }
 
-/** Active view and per-view selection, kept in step with session history. */
+/** Active project and view, and the project's selection per view, kept in step with session history. */
 export function createExplorer(history: HistoryPort = browserHistory()) {
   const start = history.current();
   if (start.position === null) history.replace(start.location, 0);
+  const [project, setProject] = createSignal<string | null>(start.location.project);
   const [view, setView] = createSignal<ViewKind>(start.location.view);
   const [selection, setSelection] = createStore<Record<ViewKind, string | null>>({
     alloy: null,
@@ -237,21 +240,31 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
   const startPosition = start.position ?? 0;
   const [place, setPlace] = createSignal({ position: startPosition, last: startPosition });
 
+  // Unknown until the manifest is read; until then, null stands for the first project.
+  let defaultProject: string | null = null;
+  const named = (l: Location): Location => ({ ...l, project: l.project ?? defaultProject });
+
   const show = (l: Location) => {
+    const sameProject = l.project === (untrack(project) ?? defaultProject);
+    setProject(l.project);
     setView(l.view);
     setSelection((s) => {
+      // Element ids are only unique within a project, so a selection does not carry over to another one.
+      if (!sameProject) s.alloy = s.quint = null;
       s[l.view] = l.id;
     });
   };
-  const go = (to: Location) => {
-    if (view() === to.view && selection[to.view] === to.id) return;
+  const go = (target: Location) => {
+    const to = named(target);
+    if ((project() ?? defaultProject) === to.project && view() === to.view && selection[to.view] === to.id) return;
     const position = place().position + 1;
     history.push(to, position);
     setPlace({ position, last: position });
     show(to);
   };
 
-  const stop = history.listen((l, position) => {
+  const stop = history.listen((entry, position) => {
+    const l = named(entry);
     if (position === null) {
       // An entry the app did not create (a typed hash) becomes the newest app entry.
       const next = place().position + 1;
@@ -265,13 +278,23 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
   onCleanup(stop);
 
   return {
+    /** The active project's id, or null for the first project in the manifest. */
+    project,
     view,
     selected: (v: ViewKind) => selection[v],
     /** Select an element in the active view (null clears). */
-    select: (id: string | null) => go({ view: view(), id }),
+    select: (id: string | null) => go({ project: project(), view: view(), id }),
     /** Follow a reference, possibly into the other view. */
-    navigate: (v: ViewKind, id: string) => go({ view: v, id }),
-    switchView: (v: ViewKind) => go({ view: v, id: selection[v] }),
+    navigate: (v: ViewKind, id: string) => go({ project: project(), view: v, id }),
+    switchView: (v: ViewKind) => go({ project: project(), view: v, id: selection[v] }),
+    /** Say which project is listed first, so that URLs name it and keep opening it when the order changes. */
+    nameDefaultProject: (id: string) => {
+      defaultProject = id;
+      const { location, position } = history.current();
+      history.replace(named(location), position ?? 0);
+    },
+    /** Open another project in the active view, with nothing selected. */
+    switchProject: (id: string) => go({ project: id, view: view(), id: null }),
     canGoBack: () => place().position > 0,
     canGoForward: () => place().position < place().last,
     back: () => history.back(),

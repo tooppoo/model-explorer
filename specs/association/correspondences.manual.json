@@ -1,0 +1,18 @@
+[
+  { "alloy": "sig:Model", "quint": "var:models", "label": "モデルは、読込済のときだけ参照の解決先になる" },
+  { "alloy": "sig:Association", "quint": "var:associations", "label": "関連付けはファイル単位で読み込み、有効か陳腐化かを区別する" },
+  { "alloy": "sig:Reference", "quint": "var:selection", "label": "選択は要素そのものではなく参照を保持する" },
+  { "alloy": "pred:uniqueElementIds", "quint": "action:loadModel", "label": "要素識別子が重複するモデルは読み込まない" },
+  { "alloy": "pred:endpointsResolve", "quint": "action:acceptAssociations", "label": "すべての端点が解決するファイルだけを受け入れる" },
+  { "alloy": "pred:danglingEndpoint", "quint": "action:rejectAssociations", "label": "指す先のない端点を含むファイルを拒否する" },
+  { "alloy": "pred:danglingEndpoint", "quint": "action:loadModelMakingStale", "label": "モデルの読み込みで端点が指す先を失うと、関連付けは陳腐化する" },
+  { "alloy": "pred:uniqueElementIds", "quint": "action:loadModelMakingStale", "label": "要素識別子の重複でモデルを拒否したときも、端点が指す先を失えば関連付けは陳腐化する" },
+  { "alloy": "pred:endpointsResolve", "quint": "action:loadModelMakingValid", "label": "モデルの読み込みで端点がすべて解決すると、関連付けは有効に戻る" },
+  { "alloy": "pred:endpointsResolve", "quint": "inv:associationsAgreeWithModels", "label": "受け入れ済みの関連付けが有効なのは、端点がすべて解決するときに限る" },
+  { "alloy": "pred:danglingEndpoint", "quint": "inv:associationsAgreeWithModels", "label": "受け入れ済みの関連付けが陳腐化しているのは、指す先のない端点があるときに限る" },
+  { "alloy": "pred:associated", "quint": "action:follow", "label": "宣言された関連付けだけを、どちらの端点からも辿る" },
+  { "alloy": "pred:resolves", "quint": "action:selectElement", "label": "選べるのは解決する参照だけ" },
+  { "alloy": "pred:resolves", "quint": "inv:focusResolves", "label": "選択中として扱う参照は解決する" },
+  { "alloy": "pred:resolves", "quint": "inv:unresolvedDoesNotResolve", "label": "未解決として扱う参照は解決しない" },
+  { "alloy": "assert:ResolutionIsUnique", "quint": "inv:resolutionIsUnique", "label": "参照は高々 1 つの要素に解決する" }
+]

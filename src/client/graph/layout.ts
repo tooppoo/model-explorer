@@ -57,6 +57,33 @@ function nodeSize(n: GraphNode): { width: number; height: number } {
   return { width: Math.max(80, longest * CHAR + 2 * PAD), height: (1 + n.lines.length) * LINE + PAD };
 }
 
+/** How far a node's nearest self-loop reaches out, and how much further each next one does. */
+const LOOP = { reach: 40, step: 24 };
+
+const labelWidth = (e: GraphEdge) => columns(e.label) * CHAR * 0.9;
+
+/**
+ * Nested loops for one node's self-edges, given the place dagre reserved for each beside (TB) or below (LR) the node.
+ * dagre 3.1.5 reserves the places correctly, but the points it returns for self-edges do not touch the node.
+ */
+function selfLoops(n: PlacedNode, edges: GraphEdge[], place: (e: GraphEdge) => Point, rankdir: "LR" | "TB"): PlacedEdge[] {
+  const beside = rankdir === "TB";
+  const reach = (e: GraphEdge) => (beside ? place(e).x - n.x : place(e).y - n.y);
+  const [toBorder, halfSide] = beside ? [n.width / 2, n.height / 2] : [n.height / 2, n.width / 2];
+  const nearestFirst = [...edges].sort((a, b) => Math.abs(reach(a)) - Math.abs(reach(b)));
+  const furthest = LOOP.reach + LOOP.step * (edges.length - 1);
+  return nearestFirst.map((e, i) => {
+    const side = Math.sign(reach(e));
+    const border = side * toBorder;
+    const out = border + side * Math.min(Math.abs(reach(e)) - toBorder, LOOP.reach + LOOP.step * i);
+    const spread = (halfSide * (i + 1)) / (edges.length + 1);
+    const at = (away: number, along: number): Point => (beside ? { x: n.x + away, y: n.y + along } : { x: n.x + along, y: n.y + away });
+    // Beside a node, labels are stacked past the outermost loop, clear of the node and of each other.
+    const labelAt = beside ? at(border + side * (furthest + labelWidth(e) / 2), (i - (edges.length - 1) / 2) * LINE) : at(out, 0);
+    return { ...e, points: [at(border, -spread), at(out, -spread), at(out, spread), at(border, spread)], labelAt };
+  });
+}
+
 /** Layered layout. Edges with unknown endpoints are skipped; validated data has none. */
 export function layoutGraph(
   nodes: GraphNode[],
@@ -84,19 +111,32 @@ export function layoutGraph(
     }
   }
   const isBack = (e: GraphEdge) => (depth.get(e.target) ?? Infinity) < (depth.get(e.source) ?? -Infinity);
+  const loopsOf = new Map<string, GraphEdge[]>();
+  for (const e of kept) if (e.source === e.target) (loopsOf.get(e.source) ?? loopsOf.set(e.source, []).get(e.source)!).push(e);
   for (const e of kept) {
     const [v, w] = isBack(e) ? [e.target, e.source] : [e.source, e.target];
-    g.setEdge(v, w, reserveLabelSpace ? { width: columns(e.label) * CHAR * 0.9, height: LINE, labelpos: "c" } : {}, e.id);
+    const own = v === w ? loopsOf.get(v)! : [];
+    // Stacked labels share one width, so one self-loop of the node reserves it for all.
+    const width = rankdir === "TB" && e === own[0] ? Math.max(...own.map(labelWidth)) + LOOP.step * own.length : reserveLabelSpace ? labelWidth(e) : 0;
+    g.setEdge(v, w, width ? { width, height: LINE, labelpos: "c" } : {}, e.id);
   }
   layout(g);
   const graph = g.graph();
+  const placed = nodes.map((n): PlacedNode => {
+    const p = g.node(n.id);
+    return { ...n, x: p.x, y: p.y, width: p.width, height: p.height };
+  });
+  const loops = new Map(
+    placed
+      .flatMap((n) => selfLoops(n, loopsOf.get(n.id) ?? [], (e) => g.edge(n.id, n.id, e.id) as Point, rankdir))
+      .map((e) => [e.id, e]),
+  );
   return {
-    nodes: nodes.map((n) => {
-      const p = g.node(n.id);
-      return { ...n, x: p.x, y: p.y, width: p.width, height: p.height };
-    }),
+    nodes: placed,
     edges: kept.map((e) => {
       const p = isBack(e) ? g.edge(e.target, e.source, e.id) : g.edge(e.source, e.target, e.id);
+      const loop = loops.get(e.id);
+      if (loop) return loop;
       const points = p.points ?? [];
       return { ...e, points: isBack(e) ? [...points].reverse() : points, labelAt: { x: p.x ?? 0, y: p.y ?? 0 } };
     }),

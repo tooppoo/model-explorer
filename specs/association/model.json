@@ -1,0 +1,27 @@
+{
+  "id": "rhizome-association",
+  "title": "rhizome の関連付け",
+  "description": "複数の形式モデルの要素を参照し、明示的に関連付け、辿る仕組み。rhizome 自身の仕様。",
+  "alloy": {
+    "source": "association.als"
+  },
+  "quint": {
+    "source": "association.qnt",
+    "init": "init",
+    "step": "step",
+    "invariants": [
+      "resolutionIsUnique",
+      "focusResolves",
+      "unresolvedDoesNotResolve",
+      "associationsAgreeWithModels",
+      "associationsWaitForModels"
+    ],
+    "simulation": {
+      "seed": "0x830e08",
+      "maxSamples": 2000,
+      "maxSteps": 40,
+      "traces": 2
+    }
+  },
+  "correspondences": "correspondences.manual.json"
+}

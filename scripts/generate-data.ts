@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Generate Model Explorer display JSON from the models under models/.
+ * Generate Model Explorer display JSON from the projects listed in rhizome.json.
  *
- * For every models/<id>/model.json this runs the model tools, extracts the
+ * For every project directory's model.json this runs the model tools, extracts the
  * structure, and writes public/data/<id>.alloy.json, public/data/<id>.quint.json
  * and public/data/manifest.json.
  *
@@ -16,7 +16,7 @@
  *            guards/updates, spans. `quint run --mbt` ITF traces (tool-output):
  *            observed states and transitions. `quint run --invariant` per
  *            invariant: sampled-check outcome.
- *   Manual - models/<id>/<correspondences file>: hand-declared correspondences.
+ *   Manual - <root>/<name>/<correspondences file>: hand-declared correspondences.
  *
  * Exit codes are listed by --help. Runs on Node's own TypeScript support with no
  * dependencies; Alloy's parser runs on the JDK named in mise.toml.
@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   CONTRACT_VERSION,
+  PROJECT_ID,
   type AlloyCommand,
   type AlloyParagraph,
   type AlloyRelation,
@@ -47,6 +48,8 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const GENERATOR = "scripts/generate-data.ts";
+/** Lists the project directories, relative to the root, in the order the explorer offers them. */
+const PROJECTS_FILE = "rhizome.json";
 const ENVELOPE_VERSION = "1";
 
 type Category = "usage" | "input" | "environment" | "filesystem" | "internal";
@@ -481,7 +484,8 @@ interface ModelConfig {
     init: string;
     step: string;
     invariants: string[];
-    simulation: { seed: string | number; maxSamples: number; maxSteps: number };
+    /** `traces`: how many samples to show as the state graph; every sample when omitted. */
+    simulation: { seed: string | number; maxSamples: number; maxSteps: number; traces?: number };
   };
   correspondences?: string;
 }
@@ -751,6 +755,7 @@ export function buildStateGraph(
 /** Short rendering for labels: strings unquoted, variants by tag or by their display name in `variants`. */
 function compactItf(v: Json, variants: Record<string, string> = {}): string {
   if (typeof v === "string") return v;
+  if (Array.isArray(v)) return `[${v.map((x) => compactItf(x, variants)).join(", ")}]`;
   if (isObject(v)) {
     if ("#map" in v) return `{${(v["#map"] as [Json, Json][]).map(([k, x]) => `${compactItf(k, variants)}: ${compactItf(x, variants)}`).join(", ")}}`;
     if ("#set" in v) return `{${(v["#set"] as Json[]).map((x) => compactItf(x, variants)).join(", ")}}`;
@@ -759,6 +764,7 @@ function compactItf(v: Json, variants: Record<string, string> = {}): string {
       const tag = Object.hasOwn(variants, v.tag) ? variants[v.tag] : v.tag;
       return isUnit(v.value) ? tag : `${tag}(${compactItf(v.value, variants)})`;
     }
+    if (!("#bigint" in v || "#unserializable" in v)) return `{${Object.entries(v).map(([k, x]) => `${k}: ${compactItf(x, variants)}`).join(", ")}}`;
   }
   return formatItf(v);
 }
@@ -775,18 +781,23 @@ export function labelText(groups: string[][]): string {
  * the other variables' values in parentheses (`c1: Loaned(m2)`); a missing
  * entry is shown as `-`, and the parentheses are omitted when every other
  * variable lacks the key. Each other variable is a group of its own, with
- * the entry `name=value`.
+ * the entry `name=value`. Groups keep the declaration order of their first
+ * variables.
  */
 export function stateLabeler(varNames: string[], keyTypes: Record<string, string | null>, variants: Record<string, string> = {}): StateLabeler {
   const groups = new Map<string, string[]>();
   for (const name of varNames) {
-    const keyType = keyTypes[name];
-    if (keyType) groups.set(keyType, [...(groups.get(keyType) ?? []), name]);
+    const group = keyTypes[name] || `var:${name}`;
+    groups.set(group, [...(groups.get(group) ?? []), name]);
   }
 
   return (values) => {
     const parts: string[][] = [];
     for (const names of groups.values()) {
+      if (!keyTypes[names[0]]) {
+        parts.push(names.map((n) => `${n}=${compactItf(values[n], variants)}`));
+        continue;
+      }
       const maps = names.map((n) => {
         const entries = (isObject(values[n]) ? (values[n]["#map"] as [Json, Json][] | undefined) : undefined) ?? [];
         return new Map(entries.map(([k, x]) => [canonical(k), [k, x] as const]));
@@ -800,7 +811,6 @@ export function stateLabeler(varNames: string[], keyTypes: Record<string, string
       });
       parts.push(entries.length ? entries : [`${names.join(", ")}: empty`]);
     }
-    for (const n of varNames) if (!keyTypes[n]) parts.push([`${n}=${compactItf(values[n], variants)}`]);
     return parts;
   };
 }
@@ -850,7 +860,9 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
 
   require(qcfg.init, "init action");
   require(qcfg.step, "step action");
-  const varDecls = module.declarations.filter((d) => d.kind === "var");
+  const varDecls = module.declarations
+    .filter((d) => d.kind === "var")
+    .sort((a, b) => sm.span(a).startLine - sm.span(b).startLine);
   const variables: QuintVariable[] = varDecls.map((d) => {
     const span = sm.span(d);
     const varDoc = doc(span.startLine);
@@ -896,8 +908,9 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
 
   const traceDir = join(workdir, "traces");
   mkdirSync(traceDir);
-  quintRun(quint, path, relPath, sim, qcfg.init, qcfg.step, [
-    "--no-invariant", "--mbt", "--n-traces", String(sim.maxSamples), "--out-itf", join(traceDir, "t_{seq}.itf.json"),
+  const shown: Simulation = { ...sim, maxSamples: sim.traces ?? sim.maxSamples };
+  quintRun(quint, path, relPath, shown, qcfg.init, qcfg.step, [
+    "--no-invariant", "--mbt", "--n-traces", String(shown.maxSamples), "--out-itf", join(traceDir, "t_{seq}.itf.json"),
   ]);
   const traceFiles = readdirSync(traceDir)
     .filter((f) => /^t_.*\.itf\.json$/.test(f))
@@ -946,11 +959,11 @@ function buildQuintView(modelDir: string, config: ModelConfig, workdir: string):
     simulation: {
       evidence: "observed-execution",
       invocation:
-        `quint run --backend typescript --mbt --no-invariant --seed ${sim.seed} ` +
-        `--max-samples ${sim.maxSamples} --n-traces ${sim.maxSamples} --max-steps ${sim.maxSteps}`,
-      seed: String(sim.seed),
-      maxSamples: sim.maxSamples,
-      maxSteps: sim.maxSteps,
+        `quint run --backend typescript --mbt --no-invariant --seed ${shown.seed} ` +
+        `--max-samples ${shown.maxSamples} --n-traces ${shown.maxSamples} --max-steps ${shown.maxSteps}`,
+      seed: String(shown.seed),
+      maxSamples: shown.maxSamples,
+      maxSteps: shown.maxSteps,
       traceCount: traces.length,
       stepCount: steps,
     },
@@ -996,6 +1009,10 @@ function loadConfig(path: string): ModelConfig {
   for (const key of ["id", "title", "description", "alloy", "quint"]) {
     if (!(key in config)) throw invalid(`missing "${key}"`);
   }
+  if (typeof config.id !== "string" || !new RegExp(PROJECT_ID).test(config.id)) throw invalid(`"id" must match ${PROJECT_ID}`);
+  const simulation = isObject(config.quint) ? config.quint.simulation : undefined;
+  const traces = isObject(simulation) ? simulation.traces : undefined;
+  if (traces !== undefined && !(Number.isInteger(traces) && (traces as number) > 0)) throw invalid(`"traces" must be a positive integer`);
   return config as unknown as ModelConfig;
 }
 
@@ -1008,16 +1025,55 @@ function withTempDir<T>(build: (dir: string) => T): T {
   }
 }
 
-/** Return {relative output path: JSON text} for every model. */
-function generate(modelsDir: string): Record<string, string> {
+/** The project directories PROJECTS_FILE lists. */
+function projectDirs(): string[] {
+  const invalid = (detail: string) =>
+    new GenerationError(
+      "CONFIG_INVALID", "input", `Project list is invalid: ${detail}`,
+      `List the project directories as {"projects": ["models/library-lending"]}.`, PROJECTS_FILE,
+    );
+  const path = join(ROOT, PROJECTS_FILE);
+  if (!existsSync(path)) throw invalid("the file does not exist");
+  let list: Json;
+  try {
+    list = JSON.parse(readText(path));
+  } catch (e) {
+    throw invalid((e as Error).message);
+  }
+  const projects = isObject(list) ? list.projects : undefined;
+  if (!Array.isArray(projects) || !projects.every((p) => typeof p === "string")) throw invalid(`"projects" must be an array of directories`);
+  return projects.map((p) => resolve(ROOT, p));
+}
+
+/** Every project directory with its config. Outputs are named by config id, so ids must differ. */
+function loadProjects(): [string, ModelConfig][] {
+  const byId = new Map<string, [string, ModelConfig]>();
+  for (const dir of projectDirs()) {
+    const configPath = join(dir, "model.json");
+    if (!existsSync(configPath)) {
+      throw new GenerationError(
+        "CONFIG_INVALID", "input", `Project directory '${rel(dir)}' has no model.json.`,
+        "Correct the directory or add its model.json.", PROJECTS_FILE,
+      );
+    }
+    const config = loadConfig(configPath);
+    const other = byId.get(config.id);
+    if (other) {
+      throw new GenerationError(
+        "CONFIG_INVALID", "input", `Project id '${config.id}' is already used by ${rel(other[0])}.`,
+        `List each directory once in ${PROJECTS_FILE}, and give each model.json its own id.`, rel(configPath),
+      );
+    }
+    byId.set(config.id, [dir, config]);
+  }
+  return [...byId.values()];
+}
+
+/** Return {relative output path: JSON text} for every project. */
+function generate(): Record<string, string> {
   const outputs: Record<string, string> = {};
   const manifest: ModelManifest = { contractVersion: CONTRACT_VERSION, models: [] };
-  const configPaths = (existsSync(modelsDir) ? readdirSync(modelsDir).sort(compareStrings) : [])
-    .map((name) => join(modelsDir, name, "model.json"))
-    .filter((p) => existsSync(p));
-  for (const configPath of configPaths) {
-    const config = loadConfig(configPath);
-    const modelDir = dirname(configPath);
+  for (const [modelDir, config] of loadProjects()) {
     const alloy = withTempDir((tmp) => buildAlloyView(modelDir, config, tmp));
     const quint = withTempDir((tmp) => buildQuintView(modelDir, config, tmp));
     attachCorrespondences(modelDir, config, alloy, quint);
@@ -1076,7 +1132,10 @@ interface Args {
 const USAGE = `usage: ${PROG} [-h] [--format {${FORMATS.join(",")}}] [--dry-run]`;
 const HELP = `${USAGE}
 
-Regenerate public/data/*.json from models/*/model.json using the Alloy and Quint CLIs.
+Regenerate public/data/*.json using the Alloy and Quint CLIs, from the project
+directories listed in ${PROJECTS_FILE}: {"projects": ["<directory>", ...]}. Directories are
+relative to the repository root and each holds a model.json. The explorer offers
+the projects in the listed order.
 
 options:
   -h, --help            show this help message and exit
@@ -1129,7 +1188,7 @@ export function main(argv: string[]): number {
   }
   const written: FileChange[] = [];
   try {
-    const outputs = generate(join(ROOT, "models"));
+    const outputs = generate();
     const changes = planChanges(outputs);
     if (!args.dryRun) {
       for (const change of changes) {

@@ -170,6 +170,44 @@ describe("explorer navigation", () => {
     });
   });
 
+  it("drops the selection when the project changes, since both projects may use the same element id", () => {
+    withExplorer((ex, h) => {
+      step(() => ex.navigate("quint", "action:init"));
+      step(() => ex.switchView("alloy"));
+      step(() => ex.switchProject("other"));
+      expect([ex.project(), ex.view(), ex.selected("alloy"), ex.selected("quint")]).toEqual(["other", "alloy", null, null]);
+      step(() => ex.navigate("quint", "action:init"));
+      expect(h.url()).toBe("#project=other&view=quint&sel=action%3Ainit");
+    });
+  });
+
+  it("goes back to the project an element was selected in", () => {
+    withExplorer((ex) => {
+      step(() => ex.select("sig:Copy"));
+      step(() => ex.switchProject("other"));
+      step(() => ex.back());
+      expect([ex.project(), ex.selected("alloy")]).toEqual([null, "sig:Copy"]);
+      step(() => ex.forward());
+      expect([ex.project(), ex.selected("alloy")]).toEqual(["other", null]);
+    });
+  });
+
+  it("names the first project in URLs that name none, without adding an entry or losing the selection", () => {
+    withExplorer(
+      (ex, h) => {
+        step(() => ex.nameDefaultProject("first"));
+        expect([ex.selected("quint"), ex.canGoBack(), h.url()]).toEqual(["action:init", false, "#project=first&view=quint&sel=action%3Ainit"]);
+        step(() => ex.select("action:init"));
+        expect(ex.canGoBack()).toBe(false);
+        step(() => ex.switchView("alloy"));
+        expect([ex.selected("quint"), h.url()]).toEqual(["action:init", "#project=first&view=alloy"]);
+        step(() => h.type("#view=quint&sel=var%3Astatus"));
+        expect(h.url()).toBe("#project=first&view=quint&sel=var%3Astatus");
+      },
+      "#view=quint&sel=action%3Ainit",
+    );
+  });
+
   it("does not record re-selecting the current element", () => {
     withExplorer((ex) => {
       step(() => ex.select("sig:Copy"));
@@ -219,20 +257,20 @@ describe("explorer navigation", () => {
 });
 
 describe("location hash", () => {
-  it("round-trips any view and selection", () => {
+  it("round-trips any project, view and selection", () => {
     for (const l of [
-      { view: "alloy", id: null },
-      { view: "quint", id: "state:12" },
-      { view: "alloy", id: "rel:Loan.copy" },
-      { view: "quint", id: "a&b=c #d" },
+      { project: null, view: "alloy", id: null },
+      { project: null, view: "quint", id: "state:12" },
+      { project: "library-lending", view: "alloy", id: "rel:Loan.copy" },
+      { project: "a&b=c #d", view: "quint", id: "a&b=c #d" },
     ] as const) {
       expect(parseLocationHash(locationHash(l))).toEqual(l);
     }
   });
 
   it("falls back to the first view for a missing or unknown view", () => {
-    expect(parseLocationHash("")).toEqual({ view: "alloy", id: null });
-    expect(parseLocationHash("#view=other&sel=x")).toEqual({ view: "alloy", id: "x" });
+    expect(parseLocationHash("")).toEqual({ project: null, view: "alloy", id: null });
+    expect(parseLocationHash("#view=other&sel=x")).toEqual({ project: null, view: "alloy", id: "x" });
   });
 });
 

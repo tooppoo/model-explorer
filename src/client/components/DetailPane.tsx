@@ -119,18 +119,18 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
 }
 
 /** Text broken at the given lines and nowhere else. */
-function Lines(props: { of: string[] }) {
+export function Lines(props: { of: string[] }) {
   return <For each={props.of}>{(line) => <span class="line">{line}</span>}</For>;
 }
 
-/** Rows of links, one cell per column; lines never wrap, so the table scrolls sideways instead. */
+/** Rows of links, one cell per column; lines never wrap, so the table scrolls sideways instead, with its headings in view. */
 function TransitionTable(props: { columns: string[]; rows: JSX.Element[][] }) {
   return (
     <div class="table-scroll">
       <table class="transitions">
         <thead>
           <tr>
-            <For each={props.columns}>{(c) => <th scope="col">{c}</th>}</For>
+            <For each={props.columns}>{(c) => <th scope="col"><span>{c}</span></th>}</For>
           </tr>
         </thead>
         <tbody>
@@ -371,11 +371,11 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     const v = props.data.variables.find((x) => x.name === name);
     return v ? shown(v) : name;
   };
-  const stateName = (id: string) => stateLabel(props.data, id);
-  const transitionRow = (x: QuintTransition) => [
-    ref(x.from, <Lines of={stateLines(props.data, x.from)} />),
+  /** A row for the detail of the state `here`, which appears as "self". */
+  const transitionRow = (here: string, x: QuintTransition) => [
+    ref(x.from, <Lines of={x.from === here ? [t.detail.self] : stateLines(props.data, x.from)} />),
     ref(x.id, <Lines of={[actionName(x.action), ...transitionArgs(props.data, x)]} />),
-    ref(x.to, <Lines of={stateLines(props.data, x.to)} />),
+    ref(x.to, <Lines of={x.to === here ? [t.detail.self] : stateLines(props.data, x.to)} />),
   ];
   const source = (span: Span) => <SourceExcerpt content={props.data.source.content} span={span} path={props.data.source.path} />;
   const corr = (id: string) => (
@@ -458,7 +458,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
           const activity = () => stateActivity(props.data, s().id);
           return (
             <article>
-              <Header kind={t.detail.kind.state} name={stateName(s().id)} origin={s().origin}>
+              <Header kind={t.detail.kind.state} name={stateLabel(props.data, s().id)} origin={s().origin}>
                 <Show when={s().initial}><Badge tone="info">{t.detail.initial}</Badge></Show>
                 {observed(s().observedCount)}
               </Header>
@@ -471,7 +471,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               <Show when={activity().outgoing.length} fallback={<p class="muted">{t.detail.noOutgoing}</p>}>
                 <TransitionTable
                   columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
-                  rows={activity().outgoing.map(transitionRow)}
+                  rows={activity().outgoing.map((x) => transitionRow(s().id, x))}
                 />
               </Show>
               <h3>{t.detail.actionsFromHere}</h3>
@@ -494,7 +494,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               <Show when={activity().incoming.length} fallback={<p class="muted">{t.detail.onlyInitial}</p>}>
                 <TransitionTable
                   columns={[t.detail.column.from, t.detail.column.action, t.detail.column.to]}
-                  rows={activity().incoming.map(transitionRow)}
+                  rows={activity().incoming.map((x) => transitionRow(s().id, x))}
                 />
               </Show>
               <Show when={variablesSpan(props.data)}>{(span) => <>{source(span())}</>}</Show>
@@ -509,8 +509,8 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               {observed(tr().observedCount)}
             </Header>
             <dl>
-              <Field label={t.detail.field.from}>{ref(tr().from, stateName(tr().from))}</Field>
-              <Field label={t.detail.field.to}>{ref(tr().to, stateName(tr().to))}</Field>
+              <Field label={t.detail.field.from}>{ref(tr().from, <Lines of={stateLines(props.data, tr().from)} />)}</Field>
+              <Field label={t.detail.field.to}>{ref(tr().to, <Lines of={stateLines(props.data, tr().to)} />)}</Field>
               <Field label={t.detail.field.action}>{ref(tr().action, actionName(tr().action))}</Field>
               <Field label={t.detail.field.picks}>
                 {Object.entries(tr().args).map(([k, v]) => `${parameterName(props.data, tr().action, k)} = ${v}`).join(", ") || <span class="muted">{t.detail.none}</span>}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "association-self-spec",
+  "revision": 10,
+  "intent": "Specify rhizome's own association mechanism formally and browse that specification in rhizome itself, to learn what later cross-model checks need",
+  "outcome": "specs/association holds an Alloy model of identifiers, reference resolution, endpoints and provenance, and a Quint model of how associations become valid, stale or rejected and how a selection resolves as models and associations are loaded, reloaded and followed, where associations can be loaded only once every model is loaded or rejected, with hand-declared correspondences between them. rhizome.json lists the project directories to show, in display order, and the explorer switches between them and says when it is loading one; the generator no longer scans models/. It stops when a listed directory has no model.json a project's id is not a plain name, two projects share an id or the number of traces is not a positive integer, and can show fewer traces than it samples for invariants (simulation.traces). The URL hash now always names the project, also the one opened by default, so reloads, history and shared links keep it even when the listed order changes, and a link to an unknown project is reported. Quint state nodes show one line per state entry, in the order the model declares its variables, and the transition tables in a state's detail call that state self. A transition's detail shows its two states the same way, one line per entry. The list of observed states shows each as a box with one line per entry, and selecting an element anywhere scrolls the list to it. Long transition tables scroll inside themselves with their headings in view. A step that leaves a state unchanged is drawn as a loop attached to its node, with its label beside it",
+  "sources": [
+    "issue:23"
+  ]
+}

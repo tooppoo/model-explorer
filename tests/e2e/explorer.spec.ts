@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const quint = JSON.parse(readFileSync("public/data/library-lending.quint.json", "utf-8")) as {
   states: { id: string; label: string; labelLines: string[]; values: Record<string, string> }[];
+  transitions: { id: string; from: string; to: string }[];
 };
 const allLoaned = quint.states.find((s) => !s.values.status!.includes("Available"))!;
 const initial = quint.states[0]!;
@@ -58,7 +59,7 @@ test("state view: observed transitions, and unobserved actions are not called di
   await expect(detail(page).locator("li", { hasText: "executable (observed)" })).toHaveText(/^借りる/);
 
   // Selected from the list, a state outside the canvas is brought into view.
-  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.labelLines.join(" "), exact: true }).click();
   await expect(node(page, allLoaned.id)).toHaveClass(/selected/);
   await expect(node(page, allLoaned.id)).toBeInViewport();
   const canvas = (await page.locator(".graph svg").boundingBox())!;
@@ -101,7 +102,7 @@ test("graph zoom and pan change the viewport", async ({ page }) => {
 test("load failures are shown instead of a blank page", async ({ page }) => {
   await page.route("**/data/manifest.json", (r) => r.fulfill({ status: 500, body: "" }));
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("Could not load the model manifest");
+  await expect(page.getByRole("alert")).toContainText("Could not load the project list");
 
   await page.unroute("**/data/manifest.json");
   await page.route("**/data/library-lending.quint.json", (r) => r.fulfill({ status: 200, body: '{"kind":"quint"}' }));
@@ -115,7 +116,7 @@ test("load failures are shown instead of a blank page", async ({ page }) => {
 test("browser back and forward move through selections, and the URL restores them", async ({ page }) => {
   await node(page, "sig:Copy").click();
   await node(page, "sig:Loan").click();
-  await expect(page).toHaveURL(/#view=alloy&sel=sig%3ALoan$/);
+  await expect(page).toHaveURL(/#project=library-lending&view=alloy&sel=sig%3ALoan$/);
 
   await page.goBack();
   await expect(detail(page).getByRole("heading", { name: "蔵書", exact: true })).toBeVisible();
@@ -262,18 +263,20 @@ test("observed transitions are tables with a line per state entry and argument, 
   const lines = (cell: Locator) => cell.locator(".line").allTextContents();
   const stateLines = quint.states.map((s) => JSON.stringify(s.labelLines));
 
-  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
-  // Both directions read from, action, to; the selected state takes its place in the from or to column.
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.labelLines.join(" "), exact: true }).click();
+  // Both directions read from, action, to; the selected state is "self" in the from or to column.
   const next = await table("Observed next states", ["From", "Action", "To"]);
   const back = next.locator("tbody tr").first().locator("td");
-  expect(await lines(back.nth(0))).toEqual(allLoaned.labelLines);
+  expect(await lines(back.nth(0))).toEqual(["self"]);
+  await back.nth(0).getByRole("button", { name: "self" }).click();
+  await expect(detail(page).getByRole("heading", { name: allLoaned.label, exact: true })).toBeVisible();
   expect(await lines(back.nth(1))).toEqual(["返す", expect.stringMatching(/^蔵書="蔵書\d"$/)]);
   expect(stateLines).toContain(JSON.stringify(await lines(back.nth(2))));
   const previous = await table("Observed previous states", ["From", "Action", "To"]);
   const row = previous.locator("tbody tr").first().locator("td");
   expect(await lines(row.nth(0))).toEqual([expect.stringMatching(/^蔵書1: /), expect.stringMatching(/^蔵書2: /)]);
   expect(await lines(row.nth(1))).toEqual(["借りる", expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
-  expect(await lines(row.nth(2))).toEqual(allLoaned.labelLines);
+  expect(await lines(row.nth(2))).toEqual(["self"]);
   await row.nth(1).getByRole("button").click();
   await expect(detail(page).locator(".kind")).toHaveText("observed transition");
 
@@ -283,6 +286,69 @@ test("observed transitions are tables with a line per state entry and argument, 
   expect(await lines(first.nth(1))).toEqual([expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
   expect(stateLines).toContain(JSON.stringify(await lines(first.nth(0))));
   expect(stateLines).toContain(JSON.stringify(await lines(first.nth(2))));
+});
+
+test("a long transition table scrolls inside itself, under its column headings", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.goto("/#view=quint&sel=action%3Aborrow");
+  const scroller = detail(page).locator(".table-scroll");
+  const headings = scroller.locator("th");
+  await expect(headings).toHaveText(["From", "Arguments", "To"]);
+  await scroller.scrollIntoViewIfNeeded();
+  const pane = await detail(page).evaluate((e) => e.scrollTop);
+
+  await scroller.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(scroller.locator("tbody tr").last()).toBeInViewport();
+  expect(await scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await detail(page).evaluate((e) => e.scrollTop)).toBe(pane);
+  // Each heading is still at the top of the table and not covered by a row.
+  const onTop = await headings.evaluateAll((all) =>
+    all.map((th) => {
+      const box = th.getBoundingClientRect();
+      const table = th.closest(".table-scroll")!.getBoundingClientRect();
+      return Math.abs(box.top - table.top) < 2 && document.elementFromPoint(Math.min(box.left + 2, table.right - 2), box.top + box.height / 2)?.closest("th") === th;
+    }),
+  );
+  expect(onTop).toEqual([true, true, true]);
+});
+
+test("a transition shows the states at its ends with a line per state entry", async ({ page }) => {
+  const transition = quint.transitions[0]!;
+  await page.goto(`/#view=quint&sel=${encodeURIComponent(transition.id)}`);
+  for (const [label, end] of [["from", transition.from], ["to", transition.to]] as const) {
+    const value = detail(page).locator(".field", { has: page.getByText(label, { exact: true }) }).locator("dd");
+    const entries = quint.states.find((s) => s.id === end)!.labelLines;
+    expect(entries.length).toBeGreaterThan(1);
+    await expect(value).toBeVisible();
+    // innerText breaks where the page does.
+    expect((await value.innerText()).split("\n")).toEqual(entries);
+  }
+});
+
+test("each observed state in the list is a box with a line per entry, linked with its node in both directions", async ({ page }) => {
+  await page.goto("/#view=quint");
+  const states = page.locator(".list-section", { has: page.getByRole("heading", { name: "Observed states" }) }).getByRole("button");
+  await expect(states).toHaveCount(quint.states.length);
+  expect((await states.allInnerTexts()).map((text) => text.split("\n"))).toEqual(quint.states.map((s) => s.labelLines));
+  const boxes = await states.evaluateAll((all) => all.map((e) => ({ border: Number.parseFloat(getComputedStyle(e).borderTopWidth), top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom })));
+  for (const [i, box] of boxes.entries()) {
+    expect(box.border).toBeGreaterThan(0);
+    if (i > 0) expect(box.top).toBeGreaterThan(boxes[i - 1]!.bottom);
+  }
+
+  const last = quint.states.at(-1)!;
+  await states.last().click();
+  await expect(page.locator(`g.node[data-id="${last.id}"]`)).toHaveClass(/selected/);
+  await expect(page.locator(`g.node[data-id="${last.id}"]`)).toBeInViewport();
+
+  await page.locator(".sidebar").evaluate((e) => e.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.getByRole("button", { name: "Fit" }).click();
+  await expect(states.first()).not.toBeInViewport();
+  await page.locator(`g.node[data-id="${initial.id}"]`).click();
+  await expect(states.first()).toHaveAttribute("aria-current", "true");
+  await expect(states.first()).toBeInViewport({ ratio: 1 });
 });
 
 test("the view tabs sit right under the app title", async ({ page }) => {

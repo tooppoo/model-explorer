@@ -9,6 +9,9 @@ import type { FromSchema } from "json-schema-to-ts";
 
 export const CONTRACT_VERSION = "0.1.0";
 
+/** What a project id looks like; the names of its generated files start with it. */
+export const PROJECT_ID = "^[a-z0-9-]+$";
+
 const id = { type: "string", minLength: 1 } as const;
 const text = { type: "string" } as const;
 const nullableText = { type: ["string", "null"] } as const;
@@ -29,7 +32,7 @@ const span = {
 /**
  * How an element entered the data:
  * - tool-output: structured output of the model tool (Alloy's parser and receipt, Quint IR / ITF)
- * - manual-annotation: hand-written auxiliary data under models/
+ * - manual-annotation: hand-written auxiliary data in a project directory
  */
 const origin = {
   enum: ["tool-output", "manual-annotation"],
@@ -94,7 +97,7 @@ const correspondence = {
 const header = (kind: "alloy" | "quint") =>
   ({
     contractVersion: { const: CONTRACT_VERSION },
-    modelId: { type: "string", pattern: "^[a-z0-9-]+$" },
+    modelId: { type: "string", pattern: PROJECT_ID },
     kind: { const: kind },
     title: id,
     source,
@@ -129,7 +132,7 @@ export const manifestSchema = {
         additionalProperties: false,
         required: ["id", "title", "description", "views"],
         properties: {
-          id: { type: "string", pattern: "^[a-z0-9-]+$" },
+          id: { type: "string", pattern: PROJECT_ID },
           title: id,
           description: text,
           views: {

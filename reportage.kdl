@@ -10,7 +10,9 @@ reportage {
     copy "scripts/generate-data.ts"
     copy "src/shared/contract.ts"
     copy "scripts/alloy"
+    copy "rhizome.json"
     copy "models"
+    copy "specs"
     copy "public/data" to="expected"
     symlink "node_modules"
   }

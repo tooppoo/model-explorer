@@ -255,6 +255,12 @@ describe("state labels", () => {
     expect(labelText(label(values))).toBe("本1: 貸出中(会員2) · 本2: Available");
   });
 
+  it("shows record fields like other values, with variants inside them by display name", () => {
+    const label = stateLabeler(["selection"], { selection: null }, { Focused: "選択中", Loaned: "貸出中" });
+    const record = { element: "本1", line: { "#bigint": "2" }, status: variant("Loaned") };
+    expect(label({ selection: { tag: "Focused", value: record } })).toEqual([["selection=選択中({element: 本1, line: 2, status: 貸出中})"]]);
+  });
+
   it("marks a missing entry when other values exist", () => {
     const label = stateLabeler(["a", "b", "c"], { a: "K", b: "K", c: "K" });
     expect(label({ a: { "#map": [["k", "A"]] }, b: { "#map": [] }, c: { "#map": [["k", "C"]] } })).toEqual([["k: A(-, C)"]]);
@@ -263,6 +269,18 @@ describe("state labels", () => {
   it("puts maps with different key types in separate groups", () => {
     const label = stateLabeler(["copies", "members"], { copies: "CopyId", members: "MemberId" });
     expect(labelText(label({ copies: { "#map": [["c1", "x"]] }, members: { "#map": [] } }))).toBe("c1: x | members: empty");
+  });
+
+  it("lists the groups in the order their first variables are declared", () => {
+    const label = stateLabeler(["phase", "status", "day", "holder"], { phase: null, status: "CopyId", day: null, holder: "CopyId" });
+    const values = { phase: "open", status: { "#map": [["c1", "Loaned"]] }, day: { "#bigint": "3" }, holder: { "#map": [["c1", "m1"]] } };
+    expect(label(values)).toEqual([["phase=open"], ["c1: Loaned(m1)"], ["day=3"]]);
+  });
+
+  it("shows the items of a list like other values", () => {
+    const label = stateLabeler(["queue"], { queue: null }, { Loaned: "貸出中" });
+    expect(label({ queue: ["m1", variant("Loaned")] })).toEqual([["queue=[m1, 貸出中]"]]);
+    expect(label({ queue: [] })).toEqual([["queue=[]"]]);
   });
 
   it("disambiguates colliding labels by state number", () => {

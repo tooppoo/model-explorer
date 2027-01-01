@@ -3,7 +3,7 @@ import type { QuintViewData } from "../../shared/contract";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import type { GraphEdge, GraphNode } from "../graph/layout";
 import { quintHighlight, shown, transitionLabel, type Explorer } from "../state/explorer";
-import { InvariantCheck, QuintDetail } from "./DetailPane";
+import { InvariantCheck, Lines, QuintDetail } from "./DetailPane";
 import { ListSection } from "./ListSection";
 import { Splitter } from "./Splitter";
 import { t } from "../i18n";
@@ -15,9 +15,9 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
   const nodes = createMemo<GraphNode[]>(() =>
     props.data.states.map((s) => ({
       id: s.id,
-      title: s.label,
+      title: s.labelLines[0] ?? s.label,
       tag: s.initial ? t.graph.tagInitial : undefined,
-      lines: [],
+      lines: s.labelLines.slice(1),
     })),
   );
   const edges = createMemo<GraphEdge[]>(() =>
@@ -45,7 +45,14 @@ export function QuintView(props: { data: QuintViewData; alloyIds: ReadonlySet<st
           label={(i) => shown(i)}
           extra={(i) => <InvariantCheck check={i.check} />}
         />
-        <ListSection title={t.lists.states} items={props.data.states} selected={selected()} onSelect={select} label={(s) => s.label} />
+        <ListSection
+          title={t.lists.states}
+          items={props.data.states}
+          selected={selected()}
+          onSelect={select}
+          label={(s) => <Lines of={s.labelLines} />}
+          boxed
+        />
       </nav>
       <Splitter pane="sidebar" />
       <main class="canvas">
