@@ -40,9 +40,7 @@ test("states are headed by the association's state, and every state of it is obs
   await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
   await expect(page.locator("g.node").first()).toBeVisible();
   const headings = await page.locator("g.node .node-title").allTextContents();
-  expect(new Set(headings.map((h) => h.replace("«initial»", "").trim()))).toEqual(
-    new Set(["associations=未読込", "associations=有効(初版)", "associations=陳腐化(初版)", "associations=拒否"]),
-  );
+  expect(new Set(headings.map((h) => /^\s*associations=([^\s(]+)/.exec(h)?.[1]))).toEqual(new Set(["未読込", "有効", "陳腐化", "拒否"]));
 });
 
 test("a declared correspondence leads to the other view and back", async ({ page }) => {

@@ -2,12 +2,14 @@
 module association_test {
   import association.* from "./association"
 
-  type Snapshot = { elements: ModelId -> List[ElementId], associations: AssociationState }
+  type Snapshot = { models: ModelId -> ModelState, associations: AssociationState }
+
+  pure val LINKS: Set[Association] = Set((A_X, B_X), (A_Y, B_X))
 
   /// 直前の操作を始める前の読み込み内容。
   var before: Snapshot
 
-  val current: Snapshot = { elements: elements, associations: associations }
+  val current: Snapshot = { models: models, associations: associations }
 
   action explore = any {
     nondet r = REFERENCES.oneOf()
@@ -18,98 +20,121 @@ module association_test {
     follow(target),
   }
 
-  action bothLoaded = init
-    .then(loadModel("モデルA", "初版"))
-    .then(loadModel("モデルB", "初版"))
-    .then(loadAssociations("初版"))
+  action modelsLoaded = init
+    .then(loadModel("モデルA", ["x", "y"]))
+    .then(loadModel("モデルB", ["x"]))
 
-  run followsAssociationInBothDirectionsTest = bothLoaded
+  action allLoaded = modelsLoaded.then(loadAssociations(LINKS))
+
+  run followsAssociationInBothDirectionsTest = allLoaded
     .then(selectElement(A_Y))
     .then(follow(B_X))
     .expect(selection == Focused(B_X))
     .then(follow(A_Y))
     .expect(selection == Focused(A_Y))
 
-  run doesNotFollowWithoutAssociationTest = bothLoaded
+  run doesNotFollowWithoutAssociationTest = allLoaded
     .then(selectElement(A_X))
     .then(follow(A_Y))
     .fail()
 
-  run duplicateElementIdRejectsModelTest = bothLoaded
-    .then(loadModel("モデルA", "重複"))
+  run duplicateElementIdRejectsModelTest = allLoaded
+    .then(loadModel("モデルA", ["x", "x"]))
     .expect(and {
-      elements.get("モデルA") == [],
-      not(resolves(elements, A_X)),
+      models.get("モデルA") == ModelRejected,
+      not(resolves(models, A_X)),
     })
 
   run ambiguousReferenceDoesNotResolveTest = init
-    .expect(not(resolves(Map("モデルA" -> ["x", "x"]), A_X)))
+    .expect(not(resolves(Map("モデルA" -> ModelLoaded(["x", "x"])), A_X)))
 
-  run missingEndpointRejectsAssociationsTest = bothLoaded
-    .then(loadAssociations("欠落"))
+  run missingEndpointRejectsAssociationsTest = allLoaded
+    .then(loadAssociations(Set((A_X, B_X), (UNKNOWN_ELEMENT, B_X))))
     .expect(and {
       associations == Rejected,
       declared == Set(),
     })
 
-  run associationsBeforeModelsAreRejectedTest = init
-    .then(loadAssociations("初版"))
+  run associationsNeedEveryModelTest = init
+    .then(loadModel("モデルA", ["x", "y"]))
+    .then(loadAssociations(LINKS))
+    .fail()
+
+  run rejectedModelRejectsAssociationsTest = init
+    .then(loadModel("モデルA", ["x", "x"]))
+    .then(loadModel("モデルB", ["x"]))
+    .then(loadAssociations(LINKS))
     .expect(associations == Rejected)
 
-  run unresolvedReferenceCannotBeSelectedTest = bothLoaded
+  run rejectedAssociationsReturnOnlyByReloadingTest = init
+    .then(loadModel("モデルA", ["x"]))
+    .then(loadModel("モデルB", ["x"]))
+    .then(loadAssociations(LINKS))
+    .then(loadModel("モデルA", ["x", "y"]))
+    .expect(associations == Rejected)
+    .then(loadAssociations(LINKS))
+    .expect(associations == Valid(LINKS))
+
+  run unresolvedReferenceCannotBeSelectedTest = allLoaded
     .then(selectElement(UNKNOWN_ELEMENT))
     .fail()
 
-  run linkToUnknownTargetStaysUnresolvedTest = bothLoaded
+  run linkToUnknownTargetStaysUnresolvedTest = allLoaded
     .then(openLink(UNKNOWN_ELEMENT))
     .expect(selection == Unresolved(UNKNOWN_ELEMENT))
     .then(openLink(UNKNOWN_MODEL))
     .expect(selection == Unresolved(UNKNOWN_MODEL))
 
-  run reloadMakesSelectionAndAssociationStaleTest = bothLoaded
+  run linkOpenedBeforeModelsResolvesOnceLoadedTest = init
+    .then(openLink(A_X))
+    .expect(selection == Unresolved(A_X))
+    .then(loadModel("モデルA", ["x", "y"]))
+    .expect(selection == Focused(A_X))
+
+  run reloadMakesSelectionAndAssociationStaleTest = allLoaded
     .then(selectElement(A_Y))
-    .then(loadModel("モデルA", "改版"))
+    .then(loadModel("モデルA", ["x"]))
     .expect(and {
       selection == Unresolved(A_Y),
-      associations == Stale("初版"),
-      declared == ASSOCIATION_FILES.get("初版"),
+      associations == Stale(LINKS),
+      declared == LINKS,
     })
 
-  run staleAssociationCannotBeFollowedTest = bothLoaded
+  run staleAssociationCannotBeFollowedTest = allLoaded
     .then(selectElement(B_X))
-    .then(loadModel("モデルA", "改版"))
+    .then(loadModel("モデルA", ["x"]))
     .expect(selection == Focused(B_X))
     .then(follow(A_Y))
     .fail()
 
-  run resolvedAssociationInStaleFileCanBeFollowedTest = bothLoaded
+  run resolvedAssociationInStaleFileCanBeFollowedTest = allLoaded
     .then(selectElement(B_X))
-    .then(loadModel("モデルA", "改版"))
-    .expect(associations == Stale("初版"))
+    .then(loadModel("モデルA", ["x"]))
+    .expect(associations == Stale(LINKS))
     .then(follow(A_X))
     .expect(selection == Focused(A_X))
 
-  run reloadRestoresReferencesTest = bothLoaded
+  run reloadRestoresReferencesTest = allLoaded
     .then(selectElement(A_Y))
-    .then(loadModel("モデルA", "改版"))
-    .then(loadModel("モデルA", "初版"))
+    .then(loadModel("モデルA", ["x"]))
+    .then(loadModel("モデルA", ["x", "y"]))
     .expect(and {
       selection == Focused(A_Y),
-      associations == Valid("初版"),
+      associations == Valid(LINKS),
     })
 
   /// 関連を辿れる状態。初期状態からの無作為な操作だけでは、ここに着くことが少ない。
   action associationSelected = all {
-    associations' = Valid("初版"),
+    associations' = Valid(LINKS),
     selection' = Focused(A_Y),
-    elements' = SOURCES.keys().mapBy(m => SOURCES.get(m).get("初版")),
+    models' = Map("モデルA" -> ModelLoaded(["x", "y"]), "モデルB" -> ModelLoaded(["x"])),
   }
 
   run explorationKeepsLoadedContentTest = {
     nondet steps = 1.to(10).oneOf()
     any {
-      all { init, before' = { elements: Map(), associations: NotLoaded } },
-      all { associationSelected, before' = { elements: Map(), associations: NotLoaded } },
+      all { init, before' = { models: Map(), associations: NotLoaded } },
+      all { associationSelected, before' = { models: Map(), associations: NotLoaded } },
     }
       .then(steps.reps(_ => all { step, before' = current }))
       .then(all { explore, before' = current })

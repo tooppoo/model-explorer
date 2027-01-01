@@ -1,5 +1,5 @@
 [
-  { "alloy": "sig:Model", "quint": "var:elements", "label": "モデルは、参照の解決先になる要素識別子の並びとしてだけ現れる" },
+  { "alloy": "sig:Model", "quint": "var:models", "label": "モデルは、読込済のときだけ参照の解決先になる" },
   { "alloy": "sig:Association", "quint": "var:associations", "label": "関連付けはファイル単位で読み込み、有効か陳腐化かを区別する" },
   { "alloy": "sig:Reference", "quint": "var:selection", "label": "選択は要素そのものではなく参照を保持する" },
   { "alloy": "pred:uniqueElementIds", "quint": "action:loadModel", "label": "要素識別子が重複するモデルは読み込まない" },

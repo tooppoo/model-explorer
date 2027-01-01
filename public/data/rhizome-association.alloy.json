@@ -47,8 +47,8 @@
     {
       "localId": "sig:Model",
       "targetView": "quint",
-      "targetId": "var:elements",
-      "label": "モデルは、参照の解決先になる要素識別子の並びとしてだけ現れる",
+      "targetId": "var:models",
+      "label": "モデルは、読込済のときだけ参照の解決先になる",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },

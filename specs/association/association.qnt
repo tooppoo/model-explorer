@@ -2,13 +2,19 @@
 module association {
   type ModelId = str
   type ElementId = str
-  type Revision = str
 
-  /// 要素を名前で指すもの。指す先が存在するとは限らない。
-  type Reference = { model: ModelId, element: ElementId }
+  /// 要素を、モデル識別子と要素識別子の組で指すもの。指す先が存在するとは限らない。
+  type Reference = (ModelId, ElementId)
 
   /// 2 つの参照を結ぶ、利用者が書いた宣言。どちらの端点からも辿れる。
-  type Association = { left: Reference, right: Reference }
+  type Association = (Reference, Reference)
+
+  /// @label ModelNotLoaded = 未読込
+  /// @label ModelLoaded = 読込済
+  /// @label ModelRejected = 拒否
+  /// モデルの状態。読込済なら、参照の解決先になる要素識別子の並びを持つ。
+  /// 拒否したときは以前の内容も使わない。
+  type ModelState = ModelNotLoaded | ModelLoaded(List[ElementId]) | ModelRejected
 
   /// @label NotLoaded = 未読込
   /// @label Valid = 有効
@@ -16,7 +22,7 @@ module association {
   /// @label Rejected = 拒否
   /// 関連付けのファイルの状態。有効なら、すべての端点が解決する。受け入れた後に解決しない端点が
   /// 1 つでも生じれば陳腐化となり、宣言は残る。拒否したときは以前の内容も使わない。
-  type AssociationState = NotLoaded | Valid(Revision) | Stale(Revision) | Rejected
+  type AssociationState = NotLoaded | Valid(Set[Association]) | Stale(Set[Association]) | Rejected
 
   /// @label NoSelection = 選択なし
   /// @label Focused = 選択中
@@ -24,30 +30,24 @@ module association {
   /// 選択。指す先のない参照は、別の要素に読み替えず未解決として保持する。
   type Selection = NoSelection | Focused(Reference) | Unresolved(Reference)
 
-  /// 各モデルの版が宣言する要素識別子の並び。「重複」版は同じ識別子を 2 回宣言している。
-  pure val SOURCES: ModelId -> (Revision -> List[ElementId]) = Map(
-    "モデルA" -> Map(
-      "初版" -> ["x", "y"],
-      "改版" -> ["x"],
-      "重複" -> ["x", "x"]
-    ),
-    "モデルB" -> Map(
-      "初版" -> ["x"]
-    )
+  /// 各モデルのファイルが取りうる内容。要素識別子を宣言の順に並べたもの。
+  pure val MODEL_FILES: ModelId -> Set[List[ElementId]] = Map(
+    "モデルA" -> Set(["x", "y"], ["x"], ["x", "x"]),
+    "モデルB" -> Set(["x"])
   )
 
-  pure val A_X: Reference = { model: "モデルA", element: "x" }
-  pure val A_Y: Reference = { model: "モデルA", element: "y" }
-  pure val B_X: Reference = { model: "モデルB", element: "x" }
-  pure val UNKNOWN_ELEMENT: Reference = { model: "モデルA", element: "不明" }
-  pure val UNKNOWN_MODEL: Reference = { model: "不明", element: "x" }
+  pure val A_X: Reference = ("モデルA", "x")
+  pure val A_Y: Reference = ("モデルA", "y")
+  pure val B_X: Reference = ("モデルB", "x")
+  pure val UNKNOWN_ELEMENT: Reference = ("モデルA", "不明")
+  pure val UNKNOWN_MODEL: Reference = ("不明", "x")
 
   pure val REFERENCES: Set[Reference] = Set(A_X, A_Y, B_X, UNKNOWN_ELEMENT, UNKNOWN_MODEL)
 
-  /// 関連付けのファイルが取りうる版。「欠落」版は存在しない要素を指している。
-  pure val ASSOCIATION_FILES: Revision -> Set[Association] = Map(
-    "初版" -> Set({ left: A_X, right: B_X }, { left: A_Y, right: B_X }),
-    "欠落" -> Set({ left: A_X, right: B_X }, { left: UNKNOWN_ELEMENT, right: B_X })
+  /// 関連付けのファイルが取りうる内容。
+  pure val ASSOCIATION_FILES: Set[Set[Association]] = Set(
+    Set((A_X, B_X), (A_Y, B_X)),
+    Set((UNKNOWN_ELEMENT, B_X))
   )
 
   /// @label 関連付け
@@ -58,87 +58,95 @@ module association {
   /// 利用者が見ている要素。
   var selection: Selection
 
-  /// @label 参照できる要素
-  /// モデルごとの、参照の解決先になる要素識別子。未読込のモデルと拒否したモデルでは空になる。
-  var elements: ModelId -> List[ElementId]
+  /// @label モデル
+  /// モデルごとの状態。
+  var models: ModelId -> ModelState
 
-  /// 参照が指す宣言の位置。
-  pure def lookup(available: ModelId -> List[ElementId], r: Reference): Set[int] =
-    if (available.keys().contains(r.model))
-      available.get(r.model).indices().filter(i => available.get(r.model)[i] == r.element)
+  /// 参照が指す宣言の位置。読み込まれていないモデルからは何も見つからない。
+  pure def lookup(loaded: ModelId -> ModelState, r: Reference): Set[int] =
+    if (loaded.keys().contains(r._1))
+      match loaded.get(r._1) {
+        | ModelLoaded(ids) => ids.indices().filter(i => ids[i] == r._2)
+        | _ => Set()
+      }
     else Set()
 
   /// 参照の解決は、指す宣言がちょうど 1 つのときだけ成功する。
-  pure def resolves(available: ModelId -> List[ElementId], r: Reference): bool =
-    lookup(available, r).size() == 1
+  pure def resolves(loaded: ModelId -> ModelState, r: Reference): bool =
+    lookup(loaded, r).size() == 1
 
-  /// 関連付けのファイルの版 r の、すべての端点が解決する。
-  pure def endpointsResolve(available: ModelId -> List[ElementId], r: Revision): bool =
-    ASSOCIATION_FILES.get(r).forall(a => resolves(available, a.left) and resolves(available, a.right))
+  /// 関連付け file の、すべての端点が解決する。
+  pure def endpointsResolve(loaded: ModelId -> ModelState, file: Set[Association]): bool =
+    file.forall(a => resolves(loaded, a._1) and resolves(loaded, a._2))
 
-  pure def locate(available: ModelId -> List[ElementId], r: Reference): Selection =
-    if (resolves(available, r)) Focused(r) else Unresolved(r)
+  pure def locate(loaded: ModelId -> ModelState, r: Reference): Selection =
+    if (resolves(loaded, r)) Focused(r) else Unresolved(r)
 
-  pure def relocate(available: ModelId -> List[ElementId], s: Selection): Selection =
+  pure def relocate(loaded: ModelId -> ModelState, s: Selection): Selection =
     match s {
       | NoSelection => NoSelection
-      | Focused(r) => locate(available, r)
-      | Unresolved(r) => locate(available, r)
+      | Focused(r) => locate(loaded, r)
+      | Unresolved(r) => locate(loaded, r)
     }
 
-  /// 受け入れ済みの関連付けは、参照できる要素が変わるたびに有効か陳腐化かを判定し直す。
-  pure def recheck(available: ModelId -> List[ElementId], s: AssociationState): AssociationState =
+  /// 受け入れ済みの関連付けは、モデルが変わるたびに有効か陳腐化かを判定し直す。
+  pure def recheck(loaded: ModelId -> ModelState, s: AssociationState): AssociationState =
     match s {
       | NotLoaded => NotLoaded
       | Rejected => Rejected
-      | Valid(r) => if (endpointsResolve(available, r)) Valid(r) else Stale(r)
-      | Stale(r) => if (endpointsResolve(available, r)) Valid(r) else Stale(r)
+      | Valid(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)
+      | Stale(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)
     }
 
   pure def hasUniqueElements(ids: List[ElementId]): bool =
     ids.indices().map(i => ids[i]).size() == ids.length()
 
-  /// モデル m の版 r を読み込んだ後に参照できる要素。
-  pure def load(available: ModelId -> List[ElementId], m: ModelId, r: Revision): ModelId -> List[ElementId] =
-    available.set(m, if (hasUniqueElements(SOURCES.get(m).get(r))) SOURCES.get(m).get(r) else [])
+  /// モデル m を内容 ids で読み込んだ後のモデルの状態。
+  pure def load(loaded: ModelId -> ModelState, m: ModelId, ids: List[ElementId]): ModelId -> ModelState =
+    loaded.set(m, if (hasUniqueElements(ids)) ModelLoaded(ids) else ModelRejected)
+
+  /// どのモデルも、読込済か拒否のどちらかに決まっている。
+  val allModelsDecided: bool = models.keys().forall(m => models.get(m) != ModelNotLoaded)
 
   /// 受け入れ済みの関連付け。
   val declared: Set[Association] = match associations {
-    | Valid(r) => ASSOCIATION_FILES.get(r)
-    | Stale(r) => ASSOCIATION_FILES.get(r)
+    | Valid(file) => file
+    | Stale(file) => file
     | _ => Set()
   }
 
   /// 選択中の要素と関連付けられている参照。
   val neighbours: Set[Reference] =
-    declared.filter(a => selection == Focused(a.left)).map(a => a.right)
-      .union(declared.filter(a => selection == Focused(a.right)).map(a => a.left))
+    declared.filter(a => selection == Focused(a._1)).map(a => a._2)
+      .union(declared.filter(a => selection == Focused(a._2)).map(a => a._1))
 
   /// @label 初期化
   /// 何も読み込まれておらず、何も選択されていない。
   action init = all {
     associations' = NotLoaded,
     selection' = NoSelection,
-    elements' = SOURCES.keys().mapBy(_ => []),
+    models' = MODEL_FILES.keys().mapBy(_ => ModelNotLoaded),
   }
 
   /// @label モデルを読み込む
   /// @label m = モデル
-  /// @label r = 版
-  /// モデル m の版 r を読み込む。再読み込みも同じ操作で、要素識別子が重複する版は拒否する。
-  /// 関連付けと選択は、同じ参照のまま解決し直す。
-  action loadModel(m: ModelId, r: Revision): bool = all {
-    elements' = load(elements, m, r),
-    associations' = recheck(load(elements, m, r), associations),
-    selection' = relocate(load(elements, m, r), selection),
+  /// @label ids = 要素
+  /// モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、
+  /// 要素識別子が重複する内容は拒否する。関連付けと選択は、同じ参照のまま解決し直す。
+  action loadModel(m: ModelId, ids: List[ElementId]): bool = all {
+    models' = load(models, m, ids),
+    associations' = recheck(load(models, m, ids), associations),
+    selection' = relocate(load(models, m, ids), selection),
   }
 
   /// @label 関連付けを読み込む
-  /// @label r = 版
-  /// 関連付けのファイルの版 r を読み込む。解決しない端点が 1 つでもあればファイル全体を拒否する。
-  action loadAssociations(r: Revision): bool = all {
-    associations' = if (endpointsResolve(elements, r)) Valid(r) else Rejected,
-    elements' = elements,
+  /// @label file = 内容
+  /// 関連付けのファイルを読み、内容を file に置き換える。未読込のモデルがある間は読み込めない。
+  /// 解決しない端点が 1 つでもあればファイル全体を拒否する。
+  action loadAssociations(file: Set[Association]): bool = all {
+    allModelsDecided,
+    associations' = if (endpointsResolve(models, file)) Valid(file) else Rejected,
+    models' = models,
     selection' = selection,
   }
 
@@ -146,18 +154,18 @@ module association {
   /// @label r = 参照
   /// 読み込まれているモデルの要素を選ぶ。
   action selectElement(r: Reference): bool = all {
-    resolves(elements, r),
+    resolves(models, r),
     selection' = Focused(r),
-    elements' = elements,
+    models' = models,
     associations' = associations,
   }
 
   /// @label リンクを開く
   /// @label r = 参照
-  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。
+  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。モデルの読み込みを待たない。
   action openLink(r: Reference): bool = all {
-    selection' = locate(elements, r),
-    elements' = elements,
+    selection' = locate(models, r),
+    models' = models,
     associations' = associations,
   }
 
@@ -166,20 +174,20 @@ module association {
   /// 選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。
   action follow(target: Reference): bool = all {
     target.in(neighbours),
-    resolves(elements, target),
+    resolves(models, target),
     selection' = Focused(target),
-    elements' = elements,
+    models' = models,
     associations' = associations,
   }
 
   /// @label 1 ステップ
   /// 読み込みか探索を 1 回行う。
   action step = any {
-    nondet m = SOURCES.keys().oneOf()
-    nondet r = SOURCES.get(m).keys().oneOf()
-    loadModel(m, r),
-    nondet r = ASSOCIATION_FILES.keys().oneOf()
-    loadAssociations(r),
+    nondet m = MODEL_FILES.keys().oneOf()
+    nondet ids = MODEL_FILES.get(m).oneOf()
+    loadModel(m, ids),
+    nondet file = ASSOCIATION_FILES.oneOf()
+    loadAssociations(file),
     nondet r = REFERENCES.oneOf()
     selectElement(r),
     nondet r = REFERENCES.oneOf()
@@ -189,34 +197,38 @@ module association {
   }
 
   /// @label 参照解決は一意
-  /// どの参照も、高々 1 つの宣言を指す。
-  val resolutionIsUnique = REFERENCES.forall(r => lookup(elements, r).size() <= 1)
+  /// どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。
+  val resolutionIsUnique = REFERENCES.forall(r => lookup(models, r).size() <= 1)
 
   /// @label 選択中の要素は解決する
   /// 選択中として扱う参照は、必ず解決する。
   val focusResolves = match selection {
-    | Focused(r) => resolves(elements, r)
+    | Focused(r) => resolves(models, r)
     | _ => true
   }
 
   /// @label 未解決の選択は本当に解決しない
   /// 未解決として扱う参照は解決しない。
   val unresolvedDoesNotResolve = match selection {
-    | Unresolved(r) => not(resolves(elements, r))
+    | Unresolved(r) => not(resolves(models, r))
     | _ => true
   }
 
   /// @label 有効な関連付けの端点は解決する
   /// 有効として扱う関連付けは、すべての端点が解決する。
   val validAssociationsResolve = match associations {
-    | Valid(r) => endpointsResolve(elements, r)
+    | Valid(file) => endpointsResolve(models, file)
     | _ => true
   }
 
   /// @label 陳腐化した関連付けには解決しない端点がある
   /// 陳腐化として扱う関連付けは、解決しない端点を含む。
   val staleAssociationsDoNotResolve = match associations {
-    | Stale(r) => not(endpointsResolve(elements, r))
+    | Stale(file) => not(endpointsResolve(models, file))
     | _ => true
   }
+
+  /// @label 関連付けの判定はモデルが出そろってから
+  /// 未読込のモデルがある間は、関連付けも未読込である。
+  val associationsWaitForModels = allModelsDecided or associations == NotLoaded
 }

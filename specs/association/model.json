@@ -14,13 +14,14 @@
       "focusResolves",
       "unresolvedDoesNotResolve",
       "validAssociationsResolve",
-      "staleAssociationsDoNotResolve"
+      "staleAssociationsDoNotResolve",
+      "associationsWaitForModels"
     ],
     "simulation": {
-      "seed": "0x780b26",
+      "seed": "0x6d1448",
       "maxSamples": 2000,
       "maxSteps": 40,
-      "traces": 3
+      "traces": 2
     }
   },
   "correspondences": "correspondences.manual.json"
