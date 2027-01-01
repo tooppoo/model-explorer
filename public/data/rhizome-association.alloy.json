@@ -6,8 +6,8 @@
   "source": {
     "path": "specs/association/association.als",
     "moduleName": "association",
-    "sha256": "93ab13e230c34a90f875504c3c38884d7dfd174ac8f0320678af6e0e24f7d401",
-    "content": "module association\n\n// rhizome の関連付け：構造モデル。\n\n// @label モデル識別子\n// 形式モデルを指す名前。\nsig ModelId {}\n\n// @label 要素識別子\n// 1 つのモデルの中で要素を指す名前。\nsig ElementId {}\n\n// @label モデル\n// 1 つの形式手法で書かれた 1 つの形式モデル。\nsig Model {\n  // @label 識別子\n  id: one ModelId,\n  // @label 要素\n  elements: set Element\n}\n\n// @label 要素\n// モデルの中で、関連付けの端点として参照できる宣言。\nsig Element {\n  // @label 識別子\n  id: one ElementId\n}\n\n// @label 参照\n// 要素を名前で指すもの。指す先が存在するとは限らない。\nsig Reference {\n  // @label モデル\n  model: one ModelId,\n  // @label 要素\n  element: one ElementId\n}\n\n// @label 出所\n// 情報がどこから来たか。\nabstract sig Origin {}\n\n// @label ツール出力\n// 形式手法のツールから得た情報。\none sig ToolOutput extends Origin {}\n\n// @label 手動\n// 利用者が明示的に書いた情報。\none sig ManualAnnotation extends Origin {}\n\n// @label 関連付け\n// 2 つの参照を結ぶ宣言。左右の区別に意味はなく、どちらの端点からも辿れる。\nsig Association {\n  // @label 左の端点\n  left: one Reference,\n  // @label 右の端点\n  right: one Reference,\n  // @label 出所\n  origin: one Origin\n}\n\n// @label 意味的な対応\n// 2 つの要素が実際に同じ事柄を表しているという事実。rhizome はこれを知らない。\n// 関連付けの存在から導けないことを示すためだけに置く。\nsig SemanticMatch {\n  // @label 一方\n  first: one Element,\n  // @label 他方\n  second: one Element\n}\n\n// @label 要素は 1 つのモデルに属する\n// どの要素も、ちょうど 1 つのモデルに属する。\nfact ElementBelongsToOneModel {\n  all e: Element | one m: Model | e in m.elements\n}\n\n// @label モデル識別子は一意\n// 異なるモデルは異なる識別子を持つ。\npred uniqueModelIds {\n  all disj m1, m2: Model | m1.id != m2.id\n}\n\n// @label 要素識別子はモデル内で一意\n// 同じモデルの異なる要素は異なる識別子を持つ。別のモデルの要素とは重なってよい。\npred uniqueElementIds {\n  all m: Model | all disj e1, e2: m.elements | e1.id != e2.id\n}\n\n// @label 解決する\n// 参照 r が要素 e を指す。モデル識別子でモデルを選び、その中で要素識別子を探す。\npred resolves[r: Reference, e: Element] {\n  some m: Model | m.id = r.model and e in m.elements and e.id = r.element\n}\n\n// @label 端点は解決する\n// どの関連付けの端点も、存在する要素を指す。\npred endpointsResolve {\n  all a: Association {\n    some e: Element | resolves[a.left, e]\n    some e: Element | resolves[a.right, e]\n  }\n}\n\n// @label 関連付けは明示的\n// どの関連付けも利用者が書いたものであり、導出されたものではない。\npred explicitOrigin {\n  all a: Association | a.origin = ManualAnnotation\n}\n\n// @label 整形式\n// 関連付け機構が受け入れる構造。\npred wellFormed {\n  uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n}\n\n// @label 関連付けられている\n// x と y を端点とする関連付けが宣言されている。\npred associated[x, y: Element] {\n  some a: Association |\n    (resolves[a.left, x] and resolves[a.right, y]) or\n    (resolves[a.left, y] and resolves[a.right, x])\n}\n\n// @label 到達できる\n// 関連付けを 1 回以上辿って x から y に着く。\npred reachable[x, y: Element] {\n  y in x.^{p, q: Element | associated[p, q]}\n}\n\n// @label 正常例：異なるモデルの要素の関連付け\n// 整形式で、2 つのモデルの要素が関連付けられている。\npred crossModelAssociation {\n  wellFormed\n  some disj m1, m2: Model, x: m1.elements, y: m2.elements | associated[x, y]\n}\n\n// @label 正常例：モデルごとの名前空間\n// 整形式で、2 つのモデルが同じ要素識別子を使っている。\npred sameElementIdInTwoModels {\n  wellFormed\n  some disj m1, m2: Model, x: m1.elements, y: m2.elements | x.id = y.id\n}\n\n// @label 違反例：モデル識別子の衝突\n// モデル識別子の一意性だけが破れ、2 つの要素を指す曖昧な参照が生じている。\npred modelIdCollision {\n  not uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n  some r: Reference, disj x, y: Element | resolves[r, x] and resolves[r, y]\n}\n\n// @label 違反例：要素識別子の衝突\n// 要素識別子の一意性だけが破れ、2 つの要素を指す曖昧な参照が生じている。\npred elementIdCollision {\n  uniqueModelIds\n  not uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n  some r: Reference, disj x, y: Element | resolves[r, x] and resolves[r, y]\n}\n\n// @label 違反例：指す先のない端点\n// 端点の参照整合性だけが破れている。\npred danglingEndpoint {\n  uniqueModelIds\n  uniqueElementIds\n  not endpointsResolve\n  explicitOrigin\n}\n\n// @label 違反例：明示されていない関連付け\n// 出所の制約だけが破れている。\npred inferredAssociation {\n  uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  not explicitOrigin\n}\n\n// @label 参照解決は一意\n// 識別子が一意なら、どの参照も高々 1 つの要素に解決する。\nassert ResolutionIsUnique {\n  (uniqueModelIds and uniqueElementIds) implies\n    all r: Reference | lone e: Element | resolves[r, e]\n}\n\n// @label 端点は要素を特定する\n// 整形式なら、どの端点もちょうど 1 つの要素に解決する。\nassert EndpointsIdentifyOneElement {\n  wellFormed implies all a: Association {\n    one e: Element | resolves[a.left, e]\n    one e: Element | resolves[a.right, e]\n  }\n}\n\n// @label 到達できれば関連付けられている\n// 成り立たないことが想定どおり（下の `expect 1`）。グラフ上の到達可能性は\n// 明示的な関連付けの代わりにならない。\nassert ReachableIsAssociated {\n  wellFormed implies all disj x, y: Element | reachable[x, y] implies associated[x, y]\n}\n\n// @label 関連付けられていれば意味的に対応する\n// 成り立たないことが想定どおり（下の `expect 1`）。整形式であることは、\n// 関連付けの意味的な正しさを保証しない。\nassert AssociatedIsSemanticMatch {\n  wellFormed implies all x, y: Element | associated[x, y] implies\n    some s: SemanticMatch | x + y = s.first + s.second\n}\n\n// @label 異なるモデルの要素を関連付けられる\nrun crossModelAssociation for 4 expect 1\n\n// @label 要素識別子は別のモデルと重なってよい\nrun sameElementIdInTwoModels for 4 expect 1\n\n// @label モデル識別子の衝突を検出\nrun modelIdCollision for 4 expect 1\n\n// @label 要素識別子の衝突を検出\nrun elementIdCollision for 4 expect 1\n\n// @label 指す先のない端点を検出\nrun danglingEndpoint for 4 expect 1\n\n// @label 明示されていない関連付けを検出\nrun inferredAssociation for 4 expect 1\n\n// @label 参照解決の一意性を確認\ncheck ResolutionIsUnique for 5 expect 0\n\n// @label 端点が要素を特定することを確認\ncheck EndpointsIdentifyOneElement for 5 expect 0\n\n// @label 到達可能性は関連付けではない（反例が出る想定）\ncheck ReachableIsAssociated for 4 expect 1\n\n// @label 関連付けは意味的な対応を示さない（反例が出る想定）\ncheck AssociatedIsSemanticMatch for 4 expect 1\n"
+    "sha256": "bc115cfd1bc8c5d3b71f267d2ee7b3f707b10b177f19960305a271ac32de70d4",
+    "content": "module association\n\n// rhizome の関連付け：構造モデル。\n\n// @label モデル識別子\n// 形式モデルを指す名前。\nsig ModelId {}\n\n// @label 要素識別子\n// 1 つのモデルの中で要素を指す名前。\nsig ElementId {}\n\n// @label モデル\n// 1 つの形式手法で書かれた 1 つの形式モデル。\nsig Model {\n  // @label 識別子\n  id: one ModelId,\n  // @label 要素\n  elements: set Element\n}\n\n// @label 要素\n// モデルの中で、関連付けの端点として参照できる宣言。\nsig Element {\n  // @label 識別子\n  id: one ElementId\n}\n\n// @label 参照\n// 要素を名前で指すもの。指す先が存在するとは限らない。\nsig Reference {\n  // @label モデル\n  model: one ModelId,\n  // @label 要素\n  element: one ElementId\n}\n\n// @label 出所\n// 情報がどこから来たか。\nabstract sig Origin {}\n\n// @label ツール出力\n// 形式手法のツールから得た情報。\none sig ToolOutput extends Origin {}\n\n// @label 手動\n// 利用者が明示的に書いた情報。\none sig ManualAnnotation extends Origin {}\n\n// @label 関連付け\n// 2 つの参照を結ぶ宣言。左右の区別に意味はなく、どちらの端点からも辿れる。\nsig Association {\n  // @label 左の端点\n  left: one Reference,\n  // @label 右の端点\n  right: one Reference,\n  // @label 出所\n  origin: one Origin\n}\n\n// @label 意味的な対応\n// 2 つの要素が実際に同じ事柄を表しているという事実。rhizome はこれを知らない。\n// 関連付けの存在から導けないことを示すためだけに置く。\nsig SemanticMatch {\n  // @label 一方\n  first: one Element,\n  // @label 他方\n  second: one Element\n}\n\n// @label 要素は 1 つのモデルに属する\n// どの要素も、ちょうど 1 つのモデルに属する。\nfact ElementBelongsToOneModel {\n  all e: Element | one m: Model | e in m.elements\n}\n\n// @label モデル識別子は一意\n// 異なるモデルは異なる識別子を持つ。\npred uniqueModelIds {\n  all disj m1, m2: Model | m1.id != m2.id\n}\n\n// @label 要素識別子はモデル内で一意\n// 同じモデルの異なる要素は異なる識別子を持つ。別のモデルの要素とは重なってよい。\npred uniqueElementIds {\n  all m: Model | all disj e1, e2: m.elements | e1.id != e2.id\n}\n\n// @label 解決する\n// 参照 r が要素 e を指す。モデル識別子でモデルを選び、その中で要素識別子を探す。\npred resolves[r: Reference, e: Element] {\n  some m: Model | m.id = r.model and e in m.elements and e.id = r.element\n}\n\n// @label 端点は解決する\n// どの関連付けの端点も、存在する要素を指す。\npred endpointsResolve {\n  all a: Association {\n    some e: Element | resolves[a.left, e]\n    some e: Element | resolves[a.right, e]\n  }\n}\n\n// @label 関連付けは明示的\n// どの関連付けも利用者が書いたものであり、導出されたものではない。\npred explicitOrigin {\n  all a: Association | a.origin = ManualAnnotation\n}\n\n// @label 整形式\n// 関連付け機構が受け入れる構造。\npred wellFormed {\n  uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n}\n\n// @label 関連付けられている\n// x と y を端点とする関連付けが宣言されている。\npred associated[x, y: Element] {\n  some a: Association |\n    (resolves[a.left, x] and resolves[a.right, y]) or\n    (resolves[a.left, y] and resolves[a.right, x])\n}\n\n// @label 到達できる\n// 関連付けを 1 回以上辿って x から y に着く。\npred reachable[x, y: Element] {\n  y in x.^{p, q: Element | associated[p, q]}\n}\n\n// @label 正常例：異なるモデルの要素の関連付け\n// 整形式で、2 つのモデルの要素が関連付けられている。\npred crossModelAssociation {\n  wellFormed\n  some disj m1, m2: Model, x: m1.elements, y: m2.elements | associated[x, y]\n}\n\n// @label 正常例：モデルごとの名前空間\n// 整形式で、2 つのモデルが同じ要素識別子を使っている。\npred sameElementIdInTwoModels {\n  wellFormed\n  some disj m1, m2: Model, x: m1.elements, y: m2.elements | x.id = y.id\n}\n\n// @label 違反例：モデル識別子の衝突\n// モデル識別子の一意性だけが破れ、2 つの要素を指す曖昧な参照が生じている。\npred modelIdCollision {\n  not uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n  some r: Reference, disj x, y: Element | resolves[r, x] and resolves[r, y]\n}\n\n// @label 違反例：要素識別子の衝突\n// 要素識別子の一意性だけが破れ、2 つの要素を指す曖昧な参照が生じている。\npred elementIdCollision {\n  uniqueModelIds\n  not uniqueElementIds\n  endpointsResolve\n  explicitOrigin\n  some r: Reference, disj x, y: Element | resolves[r, x] and resolves[r, y]\n}\n\n// @label 指す先のない端点\n// 端点の参照整合性だけが破れている。受け入れる前の関連付けなら拒否の理由になり、\n// 受け入れた後なら陳腐化した状態にあたる。\npred danglingEndpoint {\n  uniqueModelIds\n  uniqueElementIds\n  not endpointsResolve\n  explicitOrigin\n}\n\n// @label 違反例：明示されていない関連付け\n// 出所の制約だけが破れている。\npred inferredAssociation {\n  uniqueModelIds\n  uniqueElementIds\n  endpointsResolve\n  not explicitOrigin\n}\n\n// @label 参照解決は一意\n// 識別子が一意なら、どの参照も高々 1 つの要素に解決する。\nassert ResolutionIsUnique {\n  (uniqueModelIds and uniqueElementIds) implies\n    all r: Reference | lone e: Element | resolves[r, e]\n}\n\n// @label 端点は要素を特定する\n// 整形式なら、どの端点もちょうど 1 つの要素に解決する。\nassert EndpointsIdentifyOneElement {\n  wellFormed implies all a: Association {\n    one e: Element | resolves[a.left, e]\n    one e: Element | resolves[a.right, e]\n  }\n}\n\n// @label 到達できれば関連付けられている\n// 成り立たないことが想定どおり（下の `expect 1`）。グラフ上の到達可能性は\n// 明示的な関連付けの代わりにならない。\nassert ReachableIsAssociated {\n  wellFormed implies all disj x, y: Element | reachable[x, y] implies associated[x, y]\n}\n\n// @label 関連付けられていれば意味的に対応する\n// 成り立たないことが想定どおり（下の `expect 1`）。整形式であることは、\n// 関連付けの意味的な正しさを保証しない。\nassert AssociatedIsSemanticMatch {\n  wellFormed implies all x, y: Element | associated[x, y] implies\n    some s: SemanticMatch | x + y = s.first + s.second\n}\n\n// @label 異なるモデルの要素を関連付けられる\nrun crossModelAssociation for 4 expect 1\n\n// @label 要素識別子は別のモデルと重なってよい\nrun sameElementIdInTwoModels for 4 expect 1\n\n// @label モデル識別子の衝突を検出\nrun modelIdCollision for 4 expect 1\n\n// @label 要素識別子の衝突を検出\nrun elementIdCollision for 4 expect 1\n\n// @label 指す先のない端点を検出\nrun danglingEndpoint for 4 expect 1\n\n// @label 明示されていない関連付けを検出\nrun inferredAssociation for 4 expect 1\n\n// @label 参照解決の一意性を確認\ncheck ResolutionIsUnique for 5 expect 0\n\n// @label 端点が要素を特定することを確認\ncheck EndpointsIdentifyOneElement for 5 expect 0\n\n// @label 到達可能性は関連付けではない（反例が出る想定）\ncheck ReachableIsAssociated for 4 expect 1\n\n// @label 関連付けは意味的な対応を示さない（反例が出る想定）\ncheck AssociatedIsSemanticMatch for 4 expect 1\n"
   },
   "generation": {
     "generator": "scripts/generate-data.ts",
@@ -101,6 +101,14 @@
       "semanticStatus": "unverified"
     },
     {
+      "localId": "pred:uniqueElementIds",
+      "targetView": "quint",
+      "targetId": "action:loadModelMakingStale",
+      "label": "要素識別子の重複でモデルを拒否したときも、端点が指す先を失えば関連付けは陳腐化する",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
       "localId": "pred:endpointsResolve",
       "targetView": "quint",
       "targetId": "action:loadModelMakingValid",
@@ -113,6 +121,14 @@
       "targetView": "quint",
       "targetId": "inv:associationsAgreeWithModels",
       "label": "受け入れ済みの関連付けが有効なのは、端点がすべて解決するときに限る",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "pred:danglingEndpoint",
+      "targetView": "quint",
+      "targetId": "inv:associationsAgreeWithModels",
+      "label": "受け入れ済みの関連付けが陳腐化しているのは、指す先のない端点があるときに限る",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -141,10 +157,10 @@
       "semanticStatus": "unverified"
     },
     {
-      "localId": "pred:danglingEndpoint",
+      "localId": "pred:resolves",
       "targetView": "quint",
       "targetId": "inv:unresolvedDoesNotResolve",
-      "label": "指す先のない参照を有効な参照として扱わない",
+      "label": "未解決として扱う参照は解決しない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -664,11 +680,11 @@
       "id": "pred:danglingEndpoint",
       "kind": "pred",
       "name": "danglingEndpoint",
-      "displayName": "違反例：指す先のない端点",
-      "description": "端点の参照整合性だけが破れている。",
+      "displayName": "指す先のない端点",
+      "description": "端点の参照整合性だけが破れている。受け入れる前の関連付けなら拒否の理由になり、 受け入れた後なら陳腐化した状態にあたる。",
       "span": {
-        "startLine": 169,
-        "endLine": 174
+        "startLine": 170,
+        "endLine": 175
       },
       "references": [],
       "origin": "tool-output"
@@ -680,8 +696,8 @@
       "displayName": "違反例：明示されていない関連付け",
       "description": "出所の制約だけが破れている。",
       "span": {
-        "startLine": 178,
-        "endLine": 183
+        "startLine": 179,
+        "endLine": 184
       },
       "references": [],
       "origin": "tool-output"
@@ -693,8 +709,8 @@
       "displayName": "参照解決は一意",
       "description": "識別子が一意なら、どの参照も高々 1 つの要素に解決する。",
       "span": {
-        "startLine": 187,
-        "endLine": 190
+        "startLine": 188,
+        "endLine": 191
       },
       "references": [
         "sig:Element",
@@ -709,8 +725,8 @@
       "displayName": "端点は要素を特定する",
       "description": "整形式なら、どの端点もちょうど 1 つの要素に解決する。",
       "span": {
-        "startLine": 194,
-        "endLine": 199
+        "startLine": 195,
+        "endLine": 200
       },
       "references": [
         "sig:Element",
@@ -727,8 +743,8 @@
       "displayName": "到達できれば関連付けられている",
       "description": "成り立たないことが想定どおり（下の `expect 1`）。グラフ上の到達可能性は 明示的な関連付けの代わりにならない。",
       "span": {
-        "startLine": 204,
-        "endLine": 206
+        "startLine": 205,
+        "endLine": 207
       },
       "references": [
         "sig:Element"
@@ -742,8 +758,8 @@
       "displayName": "関連付けられていれば意味的に対応する",
       "description": "成り立たないことが想定どおり（下の `expect 1`）。整形式であることは、 関連付けの意味的な正しさを保証しない。",
       "span": {
-        "startLine": 211,
-        "endLine": 214
+        "startLine": 212,
+        "endLine": 215
       },
       "references": [
         "sig:Element",
@@ -763,8 +779,8 @@
       "target": "pred:crossModelAssociation",
       "source": "run crossModelAssociation for 4",
       "span": {
-        "startLine": 217,
-        "endLine": 217
+        "startLine": 218,
+        "endLine": 218
       },
       "scope": [
         "default 4"
@@ -852,8 +868,8 @@
       "target": "pred:sameElementIdInTwoModels",
       "source": "run sameElementIdInTwoModels for 4",
       "span": {
-        "startLine": 220,
-        "endLine": 220
+        "startLine": 221,
+        "endLine": 221
       },
       "scope": [
         "default 4"
@@ -915,8 +931,8 @@
       "target": "pred:modelIdCollision",
       "source": "run modelIdCollision for 4",
       "span": {
-        "startLine": 223,
-        "endLine": 223
+        "startLine": 224,
+        "endLine": 224
       },
       "scope": [
         "default 4"
@@ -989,8 +1005,8 @@
       "target": "pred:elementIdCollision",
       "source": "run elementIdCollision for 4",
       "span": {
-        "startLine": 226,
-        "endLine": 226
+        "startLine": 227,
+        "endLine": 227
       },
       "scope": [
         "default 4"
@@ -1054,8 +1070,8 @@
       "target": "pred:danglingEndpoint",
       "source": "run danglingEndpoint for 4",
       "span": {
-        "startLine": 229,
-        "endLine": 229
+        "startLine": 230,
+        "endLine": 230
       },
       "scope": [
         "default 4"
@@ -1107,8 +1123,8 @@
       "target": "pred:inferredAssociation",
       "source": "run inferredAssociation for 4",
       "span": {
-        "startLine": 232,
-        "endLine": 232
+        "startLine": 233,
+        "endLine": 233
       },
       "scope": [
         "default 4"
@@ -1179,8 +1195,8 @@
       "target": "assert:ResolutionIsUnique",
       "source": "check ResolutionIsUnique for 5",
       "span": {
-        "startLine": 235,
-        "endLine": 235
+        "startLine": 236,
+        "endLine": 236
       },
       "scope": [
         "default 5"
@@ -1198,8 +1214,8 @@
       "target": "assert:EndpointsIdentifyOneElement",
       "source": "check EndpointsIdentifyOneElement for 5",
       "span": {
-        "startLine": 238,
-        "endLine": 238
+        "startLine": 239,
+        "endLine": 239
       },
       "scope": [
         "default 5"
@@ -1217,8 +1233,8 @@
       "target": "assert:ReachableIsAssociated",
       "source": "check ReachableIsAssociated for 4",
       "span": {
-        "startLine": 241,
-        "endLine": 241
+        "startLine": 242,
+        "endLine": 242
       },
       "scope": [
         "default 4"
@@ -1314,8 +1330,8 @@
       "target": "assert:AssociatedIsSemanticMatch",
       "source": "check AssociatedIsSemanticMatch for 4",
       "span": {
-        "startLine": 244,
-        "endLine": 244
+        "startLine": 245,
+        "endLine": 245
       },
       "scope": [
         "default 4"

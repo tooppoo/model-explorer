@@ -164,8 +164,9 @@ pred elementIdCollision {
   some r: Reference, disj x, y: Element | resolves[r, x] and resolves[r, y]
 }
 
-// @label 違反例：指す先のない端点
-// 端点の参照整合性だけが破れている。
+// @label 指す先のない端点
+// 端点の参照整合性だけが破れている。受け入れる前の関連付けなら拒否の理由になり、
+// 受け入れた後なら陳腐化した状態にあたる。
 pred danglingEndpoint {
   uniqueModelIds
   uniqueElementIds

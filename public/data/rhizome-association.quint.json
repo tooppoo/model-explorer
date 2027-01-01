@@ -109,6 +109,14 @@
       "semanticStatus": "unverified"
     },
     {
+      "localId": "action:loadModelMakingStale",
+      "targetView": "alloy",
+      "targetId": "pred:uniqueElementIds",
+      "label": "要素識別子の重複でモデルを拒否したときも、端点が指す先を失えば関連付けは陳腐化する",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
       "localId": "action:loadModelMakingValid",
       "targetView": "alloy",
       "targetId": "pred:endpointsResolve",
@@ -121,6 +129,14 @@
       "targetView": "alloy",
       "targetId": "pred:endpointsResolve",
       "label": "受け入れ済みの関連付けが有効なのは、端点がすべて解決するときに限る",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "inv:associationsAgreeWithModels",
+      "targetView": "alloy",
+      "targetId": "pred:danglingEndpoint",
+      "label": "受け入れ済みの関連付けが陳腐化しているのは、指す先のない端点があるときに限る",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -151,8 +167,8 @@
     {
       "localId": "inv:unresolvedDoesNotResolve",
       "targetView": "alloy",
-      "targetId": "pred:danglingEndpoint",
-      "label": "指す先のない参照を有効な参照として扱わない",
+      "targetId": "pred:resolves",
+      "label": "未解決として扱う参照は解決しない",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
