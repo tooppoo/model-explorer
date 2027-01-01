@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const quint = JSON.parse(readFileSync("public/data/library-lending.quint.json", "utf-8")) as {
   states: { id: string; label: string; labelLines: string[]; values: Record<string, string> }[];
+  transitions: { id: string; from: string; to: string }[];
 };
 const allLoaned = quint.states.find((s) => !s.values.status!.includes("Available"))!;
 const initial = quint.states[0]!;
@@ -285,6 +286,19 @@ test("observed transitions are tables with a line per state entry and argument, 
   expect(await lines(first.nth(1))).toEqual([expect.stringMatching(/^蔵書="蔵書\d"$/), expect.stringMatching(/^会員="会員\d"$/)]);
   expect(stateLines).toContain(JSON.stringify(await lines(first.nth(0))));
   expect(stateLines).toContain(JSON.stringify(await lines(first.nth(2))));
+});
+
+test("a transition shows the states at its ends with a line per state entry", async ({ page }) => {
+  const transition = quint.transitions[0]!;
+  await page.goto(`/#view=quint&sel=${encodeURIComponent(transition.id)}`);
+  for (const [label, end] of [["from", transition.from], ["to", transition.to]] as const) {
+    const value = detail(page).locator(".field", { has: page.getByText(label, { exact: true }) }).locator("dd");
+    const entries = quint.states.find((s) => s.id === end)!.labelLines;
+    expect(entries.length).toBeGreaterThan(1);
+    await expect(value).toBeVisible();
+    // innerText breaks where the page does.
+    expect((await value.innerText()).split("\n")).toEqual(entries);
+  }
 });
 
 test("the view tabs sit right under the app title", async ({ page }) => {

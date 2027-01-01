@@ -371,7 +371,6 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
     const v = props.data.variables.find((x) => x.name === name);
     return v ? shown(v) : name;
   };
-  const stateName = (id: string) => stateLabel(props.data, id);
   /** A row for the detail of the state `here`, which appears as "self". */
   const transitionRow = (here: string, x: QuintTransition) => [
     ref(x.from, <Lines of={x.from === here ? [t.detail.self] : stateLines(props.data, x.from)} />),
@@ -459,7 +458,7 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
           const activity = () => stateActivity(props.data, s().id);
           return (
             <article>
-              <Header kind={t.detail.kind.state} name={stateName(s().id)} origin={s().origin}>
+              <Header kind={t.detail.kind.state} name={stateLabel(props.data, s().id)} origin={s().origin}>
                 <Show when={s().initial}><Badge tone="info">{t.detail.initial}</Badge></Show>
                 {observed(s().observedCount)}
               </Header>
@@ -510,8 +509,8 @@ export function QuintDetail(props: { data: QuintViewData; alloyIds: ReadonlySet<
               {observed(tr().observedCount)}
             </Header>
             <dl>
-              <Field label={t.detail.field.from}>{ref(tr().from, stateName(tr().from))}</Field>
-              <Field label={t.detail.field.to}>{ref(tr().to, stateName(tr().to))}</Field>
+              <Field label={t.detail.field.from}>{ref(tr().from, <Lines of={stateLines(props.data, tr().from)} />)}</Field>
+              <Field label={t.detail.field.to}>{ref(tr().to, <Lines of={stateLines(props.data, tr().to)} />)}</Field>
               <Field label={t.detail.field.action}>{ref(tr().action, actionName(tr().action))}</Field>
               <Field label={t.detail.field.picks}>
                 {Object.entries(tr().args).map(([k, v]) => `${parameterName(props.data, tr().action, k)} = ${v}`).join(", ") || <span class="muted">{t.detail.none}</span>}
