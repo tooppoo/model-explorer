@@ -1,4 +1,4 @@
-// association.qnt のシナリオと、探索が読み込み内容を変えないことの検査。
+// association.qnt のシナリオと、操作の前後で成り立つ規則の検査。
 module association_test {
   import association.* from "./association"
 
@@ -10,6 +10,12 @@ module association_test {
   var before: Snapshot
 
   val current: Snapshot = { models: models, associations: associations }
+
+  /// 関連付けのファイルを読む。受け入れるか拒否するかは内容とモデルで決まる。
+  action loadAssociations(file: Set[Association]): bool = any {
+    acceptAssociations(file),
+    rejectAssociations(file),
+  }
 
   action explore = any {
     nondet r = REFERENCES.oneOf()
@@ -60,6 +66,11 @@ module association_test {
     .then(loadAssociations(LINKS))
     .fail()
 
+  run associationsWithinLoadedModelAlsoWaitTest = init
+    .then(loadModel("モデルA", ["x", "y"]))
+    .then(loadAssociations(Set((A_X, A_Y))))
+    .fail()
+
   run rejectedModelRejectsAssociationsTest = init
     .then(loadModel("モデルA", ["x", "x"]))
     .then(loadModel("モデルB", ["x"]))
@@ -100,6 +111,12 @@ module association_test {
       declared == LINKS,
     })
 
+  run reloadingStaleAssociationsRejectsThemTest = allLoaded
+    .then(loadModel("モデルA", ["x"]))
+    .expect(associations == Stale(LINKS))
+    .then(loadAssociations(LINKS))
+    .expect(associations == Rejected)
+
   run staleAssociationCannotBeFollowedTest = allLoaded
     .then(selectElement(B_X))
     .then(loadModel("モデルA", ["x"]))
@@ -128,6 +145,46 @@ module association_test {
     associations' = Valid(LINKS),
     selection' = Focused(A_Y),
     models' = Map("モデルA" -> ModelLoaded(["x", "y"]), "モデルB" -> ModelLoaded(["x"])),
+  }
+
+  /// モデルを読み込むと、受け入れ済みの関連付けは有効か陳腐化に決まり直し、未読込と拒否は変わらない。
+  run modelLoadRechecksAcceptedAssociationsTest = {
+    nondet steps = 1.to(10).oneOf()
+    nondet m = MODEL_FILES.keys().oneOf()
+    nondet ids = MODEL_FILES.get(m).oneOf()
+    any {
+      all { init, before' = { models: Map(), associations: NotLoaded } },
+      all { associationSelected, before' = { models: Map(), associations: NotLoaded } },
+    }
+      .then(steps.reps(_ => all { step, before' = current }))
+      .then(all { loadModel(m, ids), before' = current })
+      .expect(match before.associations {
+        | NotLoaded => associations == NotLoaded
+        | Rejected => associations == Rejected
+        | Valid(file) => associations == if (endpointsResolve(models, file)) Valid(file) else Stale(file)
+        | Stale(file) => associations == if (endpointsResolve(models, file)) Valid(file) else Stale(file)
+      })
+  }
+
+  /// 関連付けを読み込んだ結果は、内容とモデルだけで決まり、直前の関連付けの状態によらない。
+  run associationLoadIgnoresPreviousAssociationsTest = {
+    nondet steps = 1.to(10).oneOf()
+    nondet file = ASSOCIATION_FILES.oneOf()
+    associationSelected
+      .then(steps.reps(_ => step))
+      .then(loadAssociations(file))
+      .expect(associations == if (endpointsResolve(models, file)) Valid(file) else Rejected)
+  }
+
+  /// どの状態からでも、端点の揃ったモデルと関連付けを読み直せば有効になる。
+  run associationsCanAlwaysBecomeValidTest = {
+    nondet steps = 1.to(20).oneOf()
+    init
+      .then(steps.reps(_ => step))
+      .then(loadModel("モデルA", ["x", "y"]))
+      .then(loadModel("モデルB", ["x"]))
+      .then(loadAssociations(LINKS))
+      .expect(associations == Valid(LINKS))
   }
 
   run explorationKeepsLoadedContentTest = {

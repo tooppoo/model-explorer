@@ -30,7 +30,7 @@ test("states, observed transitions and sampled invariants can be read", async ({
   await quintList(page).getByRole("button", { name: "選択中の要素は解決する" }).click();
   await expect(detail(page).locator(".detail-header")).toContainText("no violation in 2000 samples");
 
-  for (const action of ["モデルを読み込む", "関連付けを読み込む", "要素を選ぶ", "リンクを開く", "関連を辿る"]) {
+  for (const action of ["モデルを読み込む", "関連付けを受け入れる", "関連付けを拒否する", "要素を選ぶ", "リンクを開く", "関連を辿る"]) {
     await quintList(page).getByRole("button", { name: action, exact: true }).click();
     expect(await detail(page).locator("table.transitions tbody tr").count(), action).toBeGreaterThan(0);
   }
@@ -46,8 +46,8 @@ test("states are headed by the association's state, and every state of it is obs
 test("a declared correspondence leads to the other view and back", async ({ page }) => {
   await alloyList(page).getByRole("button", { name: "pred 端点は解決する" }).click();
   await expect(detail(page)).toContainText("manual · unverified");
-  await detail(page).getByRole("button", { name: "quint: action:loadAssociations" }).click();
-  await expect(detail(page).getByRole("heading", { name: "関連付けを読み込む", exact: true })).toBeVisible();
+  await detail(page).getByRole("button", { name: "quint: action:acceptAssociations" }).click();
+  await expect(detail(page).getByRole("heading", { name: "関連付けを受け入れる", exact: true })).toBeVisible();
   await detail(page).getByRole("button", { name: "alloy: pred:endpointsResolve" }).click();
   await expect(detail(page).getByRole("heading", { name: "端点は解決する", exact: true })).toBeVisible();
 });

@@ -18,7 +18,7 @@
       "associationsWaitForModels"
     ],
     "simulation": {
-      "seed": "0x6d1448",
+      "seed": "0x94b2b9",
       "maxSamples": 2000,
       "maxSteps": 40,
       "traces": 2

@@ -139,13 +139,26 @@ module association {
     selection' = relocate(load(models, m, ids), selection),
   }
 
-  /// @label 関連付けを読み込む
+  /// @label 関連付けを受け入れる
   /// @label file = 内容
-  /// 関連付けのファイルを読み、内容を file に置き換える。未読込のモデルがある間は読み込めない。
-  /// 解決しない端点が 1 つでもあればファイル全体を拒否する。
-  action loadAssociations(file: Set[Association]): bool = all {
+  /// 関連付けのファイルを読み、すべての端点が解決するので、内容を file に置き換えて有効とする。
+  /// 未読込のモデルがある間は読み込めない。
+  action acceptAssociations(file: Set[Association]): bool = all {
     allModelsDecided,
-    associations' = if (endpointsResolve(models, file)) Valid(file) else Rejected,
+    endpointsResolve(models, file),
+    associations' = Valid(file),
+    models' = models,
+    selection' = selection,
+  }
+
+  /// @label 関連付けを拒否する
+  /// @label file = 内容
+  /// 関連付けのファイルを読み、解決しない端点が 1 つでもあるので、ファイル全体を拒否する。
+  /// 未読込のモデルがある間は読み込めない。
+  action rejectAssociations(file: Set[Association]): bool = all {
+    allModelsDecided,
+    not(endpointsResolve(models, file)),
+    associations' = Rejected,
     models' = models,
     selection' = selection,
   }
@@ -187,7 +200,9 @@ module association {
     nondet ids = MODEL_FILES.get(m).oneOf()
     loadModel(m, ids),
     nondet file = ASSOCIATION_FILES.oneOf()
-    loadAssociations(file),
+    acceptAssociations(file),
+    nondet file = ASSOCIATION_FILES.oneOf()
+    rejectAssociations(file),
     nondet r = REFERENCES.oneOf()
     selectElement(r),
     nondet r = REFERENCES.oneOf()
