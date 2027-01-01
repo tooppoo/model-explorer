@@ -111,9 +111,11 @@ export function layoutGraph(
     }
   }
   const isBack = (e: GraphEdge) => (depth.get(e.target) ?? Infinity) < (depth.get(e.source) ?? -Infinity);
+  const loopsOf = new Map<string, GraphEdge[]>();
+  for (const e of kept) if (e.source === e.target) (loopsOf.get(e.source) ?? loopsOf.set(e.source, []).get(e.source)!).push(e);
   for (const e of kept) {
     const [v, w] = isBack(e) ? [e.target, e.source] : [e.source, e.target];
-    const own = kept.filter((x) => v === w && x.source === v && x.target === v);
+    const own = v === w ? loopsOf.get(v)! : [];
     // Stacked labels share one width, so one self-loop of the node reserves it for all.
     const width = rankdir === "TB" && e === own[0] ? Math.max(...own.map(labelWidth)) + LOOP.step * own.length : reserveLabelSpace ? labelWidth(e) : 0;
     g.setEdge(v, w, width ? { width, height: LINE, labelpos: "c" } : {}, e.id);
@@ -126,7 +128,7 @@ export function layoutGraph(
   });
   const loops = new Map(
     placed
-      .flatMap((n) => selfLoops(n, kept.filter((e) => e.source === n.id && e.target === n.id), (e) => g.edge(n.id, n.id, e.id) as Point, rankdir))
+      .flatMap((n) => selfLoops(n, loopsOf.get(n.id) ?? [], (e) => g.edge(n.id, n.id, e.id) as Point, rankdir))
       .map((e) => [e.id, e]),
   );
   return {

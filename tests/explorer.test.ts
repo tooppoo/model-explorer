@@ -192,6 +192,22 @@ describe("explorer navigation", () => {
     });
   });
 
+  it("names the first project in URLs that name none, without adding an entry or losing the selection", () => {
+    withExplorer(
+      (ex, h) => {
+        step(() => ex.nameDefaultProject("first"));
+        expect([ex.selected("quint"), ex.canGoBack(), h.url()]).toEqual(["action:init", false, "#project=first&view=quint&sel=action%3Ainit"]);
+        step(() => ex.select("action:init"));
+        expect(ex.canGoBack()).toBe(false);
+        step(() => ex.switchView("alloy"));
+        expect([ex.selected("quint"), h.url()]).toEqual(["action:init", "#project=first&view=alloy"]);
+        step(() => h.type("#view=quint&sel=var%3Astatus"));
+        expect(h.url()).toBe("#project=first&view=quint&sel=var%3Astatus");
+      },
+      "#view=quint&sel=action%3Ainit",
+    );
+  });
+
   it("does not record re-selecting the current element", () => {
     withExplorer((ex) => {
       step(() => ex.select("sig:Copy"));

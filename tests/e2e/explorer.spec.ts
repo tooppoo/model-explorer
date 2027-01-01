@@ -116,7 +116,7 @@ test("load failures are shown instead of a blank page", async ({ page }) => {
 test("browser back and forward move through selections, and the URL restores them", async ({ page }) => {
   await node(page, "sig:Copy").click();
   await node(page, "sig:Loan").click();
-  await expect(page).toHaveURL(/#view=alloy&sel=sig%3ALoan$/);
+  await expect(page).toHaveURL(/#project=library-lending&view=alloy&sel=sig%3ALoan$/);
 
   await page.goBack();
   await expect(detail(page).getByRole("heading", { name: "蔵書", exact: true })).toBeVisible();

@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+
+const quint = JSON.parse(readFileSync("public/data/rhizome-association.quint.json", "utf-8")) as {
+  transitions: { id: string; from: string; to: string; args: Record<string, string> }[];
+};
 
 // rhizome's own specification (specs/association), opened as the second project.
 const TITLE = "rhizome の関連付け";
@@ -87,6 +92,38 @@ test("the URL keeps the project, and a selection never moves to another project'
   await expect(detail(page).getByRole("heading", { name: "図書館の貸出 — state transitions" })).toBeVisible();
   await page.goBack();
   await expect(detail(page)).toContainText("何も読み込まれておらず、何も選択されていない。");
+});
+
+test("a shared link keeps its project when the listed order changes", async ({ page }) => {
+  await page.goto("about:blank");
+  await page.goto("/#view=quint&sel=action%3Ainit");
+  await expect(page).toHaveURL(/#project=library-lending&view=quint&sel=action%3Ainit$/);
+  const shared = page.url();
+
+  await page.route("**/data/manifest.json", async (r) => {
+    const response = await r.fetch();
+    const manifest = (await response.json()) as { models: unknown[] };
+    await r.fulfill({ response, json: { ...manifest, models: manifest.models.reverse() } });
+  });
+  await page.goto("about:blank");
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveValue("rhizome-association");
+  await page.goto("about:blank");
+  await page.goto(shared);
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveValue("library-lending");
+});
+
+test("a self-loop's label stays clear of every loop of its node, however long it is", async ({ page }) => {
+  const loops = quint.transitions.filter((t) => t.from === t.to);
+  const longest = loops.reduce((a, b) => (JSON.stringify(b.args).length > JSON.stringify(a.args).length ? b : a));
+  const edge = (id: string) => page.locator(`g.edge[data-id="${id}"]`);
+  await page.goto("about:blank");
+  await page.goto(`/#project=rhizome-association&view=quint&sel=${encodeURIComponent(longest.from)}`);
+  const label = (await edge(longest.id).locator("text").boundingBox())!;
+  for (const loop of loops.filter((t) => t.from === longest.from)) {
+    const line = (await edge(loop.id).locator(".edge-line").boundingBox())!;
+    expect(label.x >= line.x + line.width || label.x + label.width <= line.x, loop.id).toBe(true);
+  }
 });
 
 test("a link to an unknown project is reported and offers the known ones", async ({ page }) => {

@@ -240,8 +240,12 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
   const startPosition = start.position ?? 0;
   const [place, setPlace] = createSignal({ position: startPosition, last: startPosition });
 
+  // Unknown until the manifest is read; until then, null stands for the first project.
+  let defaultProject: string | null = null;
+  const named = (l: Location): Location => ({ ...l, project: l.project ?? defaultProject });
+
   const show = (l: Location) => {
-    const sameProject = l.project === untrack(project);
+    const sameProject = l.project === (untrack(project) ?? defaultProject);
     setProject(l.project);
     setView(l.view);
     setSelection((s) => {
@@ -250,15 +254,17 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
       s[l.view] = l.id;
     });
   };
-  const go = (to: Location) => {
-    if (project() === to.project && view() === to.view && selection[to.view] === to.id) return;
+  const go = (target: Location) => {
+    const to = named(target);
+    if ((project() ?? defaultProject) === to.project && view() === to.view && selection[to.view] === to.id) return;
     const position = place().position + 1;
     history.push(to, position);
     setPlace({ position, last: position });
     show(to);
   };
 
-  const stop = history.listen((l, position) => {
+  const stop = history.listen((entry, position) => {
+    const l = named(entry);
     if (position === null) {
       // An entry the app did not create (a typed hash) becomes the newest app entry.
       const next = place().position + 1;
@@ -281,6 +287,12 @@ export function createExplorer(history: HistoryPort = browserHistory()) {
     /** Follow a reference, possibly into the other view. */
     navigate: (v: ViewKind, id: string) => go({ project: project(), view: v, id }),
     switchView: (v: ViewKind) => go({ project: project(), view: v, id: selection[v] }),
+    /** Say which project is listed first, so that URLs name it and keep opening it when the order changes. */
+    nameDefaultProject: (id: string) => {
+      defaultProject = id;
+      const { location, position } = history.current();
+      history.replace(named(location), position ?? 0);
+    },
     /** Open another project in the active view, with nothing selected. */
     switchProject: (id: string) => go({ project: id, view: view(), id: null }),
     canGoBack: () => place().position > 0,

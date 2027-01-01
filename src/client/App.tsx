@@ -1,4 +1,4 @@
-import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { ModelManifest, ViewKind } from "../shared/contract";
 import { parseAlloyView, parseManifest, parseQuintView } from "../shared/validate";
@@ -62,6 +62,12 @@ export function App() {
     const m = manifest();
     return m.ok ? m.data.models : [];
   };
+  createEffect(
+    () => projects()[0]?.id,
+    (id) => {
+      if (id !== undefined) explorer.nameDefaultProject(id);
+    },
+  );
   const project = createMemo(() => {
     const id = explorer.project();
     return id === null ? projects()[0] : projects().find((x) => x.id === id);
