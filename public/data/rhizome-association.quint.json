@@ -6,8 +6,8 @@
   "source": {
     "path": "specs/association/association.qnt",
     "moduleName": "association",
-    "sha256": "e51d5e01318ca260495ca8f5239e5887f0eb257d6e7f7c9094f1dd66d232fb1d",
-    "content": "// rhizome の関連付け：状態遷移モデル。\nmodule association {\n  type ModelId = str\n  type ElementId = str\n\n  /// 要素を、モデル識別子と要素識別子の組で指すもの。指す先が存在するとは限らない。\n  type Reference = (ModelId, ElementId)\n\n  /// 2 つの参照を結ぶ、利用者が書いた宣言。どちらの端点からも辿れる。\n  type Association = (Reference, Reference)\n\n  /// @label ModelNotLoaded = 未読込\n  /// @label ModelLoaded = 読込済\n  /// @label ModelRejected = 拒否\n  /// モデルの状態。読込済なら、参照の解決先になる要素識別子の並びを持つ。\n  /// 拒否したときは以前の内容も使わない。\n  type ModelState = ModelNotLoaded | ModelLoaded(List[ElementId]) | ModelRejected\n\n  /// @label NotLoaded = 未読込\n  /// @label Valid = 有効\n  /// @label Stale = 陳腐化\n  /// @label Rejected = 拒否\n  /// 関連付けのファイルの状態。有効なら、すべての端点が解決する。受け入れた後に解決しない端点が\n  /// 1 つでも生じれば陳腐化となり、宣言は残る。拒否したときは以前の内容も使わない。\n  type AssociationState = NotLoaded | Valid(Set[Association]) | Stale(Set[Association]) | Rejected\n\n  /// @label NoSelection = 選択なし\n  /// @label Focused = 選択中\n  /// @label Unresolved = 未解決\n  /// 選択。指す先のない参照は、別の要素に読み替えず未解決として保持する。\n  type Selection = NoSelection | Focused(Reference) | Unresolved(Reference)\n\n  /// 各モデルのファイルが取りうる内容。要素識別子を宣言の順に並べたもの。\n  pure val MODEL_FILES: ModelId -> Set[List[ElementId]] = Map(\n    \"モデルA\" -> Set([\"x\", \"y\"], [\"x\"], [\"x\", \"x\"]),\n    \"モデルB\" -> Set([\"x\"])\n  )\n\n  pure val A_X: Reference = (\"モデルA\", \"x\")\n  pure val A_Y: Reference = (\"モデルA\", \"y\")\n  pure val B_X: Reference = (\"モデルB\", \"x\")\n  pure val UNKNOWN_ELEMENT: Reference = (\"モデルA\", \"不明\")\n  pure val UNKNOWN_MODEL: Reference = (\"不明\", \"x\")\n\n  pure val REFERENCES: Set[Reference] = Set(A_X, A_Y, B_X, UNKNOWN_ELEMENT, UNKNOWN_MODEL)\n\n  /// 関連付けのファイルが取りうる内容。\n  pure val ASSOCIATION_FILES: Set[Set[Association]] = Set(\n    Set((A_X, B_X), (A_Y, B_X)),\n    Set((UNKNOWN_ELEMENT, B_X))\n  )\n\n  /// @label 関連付け\n  /// 関連付けのファイルの状態。\n  var associations: AssociationState\n\n  /// @label 選択\n  /// 利用者が見ている要素。\n  var selection: Selection\n\n  /// @label モデル\n  /// モデルごとの状態。\n  var models: ModelId -> ModelState\n\n  /// 参照が指す宣言の位置。読み込まれていないモデルからは何も見つからない。\n  pure def lookup(loaded: ModelId -> ModelState, r: Reference): Set[int] =\n    if (loaded.keys().contains(r._1))\n      match loaded.get(r._1) {\n        | ModelLoaded(ids) => ids.indices().filter(i => ids[i] == r._2)\n        | _ => Set()\n      }\n    else Set()\n\n  /// 参照の解決は、指す宣言がちょうど 1 つのときだけ成功する。\n  pure def resolves(loaded: ModelId -> ModelState, r: Reference): bool =\n    lookup(loaded, r).size() == 1\n\n  /// 関連付け file の、すべての端点が解決する。\n  pure def endpointsResolve(loaded: ModelId -> ModelState, file: Set[Association]): bool =\n    file.forall(a => resolves(loaded, a._1) and resolves(loaded, a._2))\n\n  pure def locate(loaded: ModelId -> ModelState, r: Reference): Selection =\n    if (resolves(loaded, r)) Focused(r) else Unresolved(r)\n\n  pure def relocate(loaded: ModelId -> ModelState, s: Selection): Selection =\n    match s {\n      | NoSelection => NoSelection\n      | Focused(r) => locate(loaded, r)\n      | Unresolved(r) => locate(loaded, r)\n    }\n\n  /// 受け入れ済みの関連付けは、モデルが変わるたびに有効か陳腐化かを判定し直す。\n  pure def recheck(loaded: ModelId -> ModelState, s: AssociationState): AssociationState =\n    match s {\n      | NotLoaded => NotLoaded\n      | Rejected => Rejected\n      | Valid(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)\n      | Stale(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)\n    }\n\n  pure def hasUniqueElements(ids: List[ElementId]): bool =\n    ids.indices().map(i => ids[i]).size() == ids.length()\n\n  /// モデル m を内容 ids で読み込んだ後のモデルの状態。\n  pure def load(loaded: ModelId -> ModelState, m: ModelId, ids: List[ElementId]): ModelId -> ModelState =\n    loaded.set(m, if (hasUniqueElements(ids)) ModelLoaded(ids) else ModelRejected)\n\n  /// どのモデルも、読込済か拒否のどちらかに決まっている。\n  val allModelsDecided: bool = models.keys().forall(m => models.get(m) != ModelNotLoaded)\n\n  /// 受け入れ済みの関連付け。\n  val declared: Set[Association] = match associations {\n    | Valid(file) => file\n    | Stale(file) => file\n    | _ => Set()\n  }\n\n  /// 選択中の要素と関連付けられている参照。\n  val neighbours: Set[Reference] =\n    declared.filter(a => selection == Focused(a._1)).map(a => a._2)\n      .union(declared.filter(a => selection == Focused(a._2)).map(a => a._1))\n\n  /// @label 初期化\n  /// 何も読み込まれておらず、何も選択されていない。\n  action init = all {\n    associations' = NotLoaded,\n    selection' = NoSelection,\n    models' = MODEL_FILES.keys().mapBy(_ => ModelNotLoaded),\n  }\n\n  /// @label モデルを読み込む\n  /// @label m = モデル\n  /// @label ids = 要素\n  /// モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、\n  /// 要素識別子が重複する内容は拒否する。関連付けと選択は、同じ参照のまま解決し直す。\n  action loadModel(m: ModelId, ids: List[ElementId]): bool = all {\n    models' = load(models, m, ids),\n    associations' = recheck(load(models, m, ids), associations),\n    selection' = relocate(load(models, m, ids), selection),\n  }\n\n  /// @label 関連付けを受け入れる\n  /// @label file = 内容\n  /// 関連付けのファイルを読み、すべての端点が解決するので、内容を file に置き換えて有効とする。\n  /// 未読込のモデルがある間は読み込めない。\n  action acceptAssociations(file: Set[Association]): bool = all {\n    allModelsDecided,\n    endpointsResolve(models, file),\n    associations' = Valid(file),\n    models' = models,\n    selection' = selection,\n  }\n\n  /// @label 関連付けを拒否する\n  /// @label file = 内容\n  /// 関連付けのファイルを読み、解決しない端点が 1 つでもあるので、ファイル全体を拒否する。\n  /// 未読込のモデルがある間は読み込めない。\n  action rejectAssociations(file: Set[Association]): bool = all {\n    allModelsDecided,\n    not(endpointsResolve(models, file)),\n    associations' = Rejected,\n    models' = models,\n    selection' = selection,\n  }\n\n  /// @label 要素を選ぶ\n  /// @label r = 参照\n  /// 読み込まれているモデルの要素を選ぶ。\n  action selectElement(r: Reference): bool = all {\n    resolves(models, r),\n    selection' = Focused(r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label リンクを開く\n  /// @label r = 参照\n  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。モデルの読み込みを待たない。\n  action openLink(r: Reference): bool = all {\n    selection' = locate(models, r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 関連を辿る\n  /// @label target = 移動先\n  /// 選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。\n  action follow(target: Reference): bool = all {\n    target.in(neighbours),\n    resolves(models, target),\n    selection' = Focused(target),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 1 ステップ\n  /// 読み込みか探索を 1 回行う。\n  action step = any {\n    nondet m = MODEL_FILES.keys().oneOf()\n    nondet ids = MODEL_FILES.get(m).oneOf()\n    loadModel(m, ids),\n    nondet file = ASSOCIATION_FILES.oneOf()\n    acceptAssociations(file),\n    nondet file = ASSOCIATION_FILES.oneOf()\n    rejectAssociations(file),\n    nondet r = REFERENCES.oneOf()\n    selectElement(r),\n    nondet r = REFERENCES.oneOf()\n    openLink(r),\n    nondet target = REFERENCES.oneOf()\n    follow(target),\n  }\n\n  /// @label 参照解決は一意\n  /// どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。\n  val resolutionIsUnique = REFERENCES.forall(r => lookup(models, r).size() <= 1)\n\n  /// @label 選択中の要素は解決する\n  /// 選択中として扱う参照は、必ず解決する。\n  val focusResolves = match selection {\n    | Focused(r) => resolves(models, r)\n    | _ => true\n  }\n\n  /// @label 未解決の選択は本当に解決しない\n  /// 未解決として扱う参照は解決しない。\n  val unresolvedDoesNotResolve = match selection {\n    | Unresolved(r) => not(resolves(models, r))\n    | _ => true\n  }\n\n  /// @label 有効な関連付けの端点は解決する\n  /// 有効として扱う関連付けは、すべての端点が解決する。\n  val validAssociationsResolve = match associations {\n    | Valid(file) => endpointsResolve(models, file)\n    | _ => true\n  }\n\n  /// @label 陳腐化した関連付けには解決しない端点がある\n  /// 陳腐化として扱う関連付けは、解決しない端点を含む。\n  val staleAssociationsDoNotResolve = match associations {\n    | Stale(file) => not(endpointsResolve(models, file))\n    | _ => true\n  }\n\n  /// @label 関連付けの判定はモデルが出そろってから\n  /// 未読込のモデルがある間は、関連付けも未読込である。\n  val associationsWaitForModels = allModelsDecided or associations == NotLoaded\n}\n"
+    "sha256": "e848084b8feea44e271398ab0dacf218f118f3ffdfe6b2cc15868d24755096ca",
+    "content": "// rhizome の関連付け：状態遷移モデル。\nmodule association {\n  type ModelId = str\n  type ElementId = str\n\n  /// 要素を、モデル識別子と要素識別子の組で指すもの。指す先が存在するとは限らない。\n  type Reference = (ModelId, ElementId)\n\n  /// 2 つの参照を結ぶ、利用者が書いた宣言。どちらの端点からも辿れる。\n  type Association = (Reference, Reference)\n\n  /// @label ModelNotLoaded = 未読込\n  /// @label ModelLoaded = 読込済\n  /// @label ModelRejected = 拒否\n  /// モデルの状態。読込済なら、参照の解決先になる要素識別子の並びを持つ。\n  /// 拒否したときは以前の内容も使わない。\n  type ModelState = ModelNotLoaded | ModelLoaded(List[ElementId]) | ModelRejected\n\n  /// @label NotLoaded = 未読込\n  /// @label Valid = 有効\n  /// @label Stale = 陳腐化\n  /// @label Rejected = 拒否\n  /// 関連付けのファイルの状態。有効なら、すべての端点が解決する。受け入れた後に解決しない端点が\n  /// 1 つでも生じれば陳腐化となり、宣言は残る。拒否したときは以前の内容も使わない。\n  type AssociationState = NotLoaded | Valid(Set[Association]) | Stale(Set[Association]) | Rejected\n\n  /// @label NoSelection = 選択なし\n  /// @label Focused = 選択中\n  /// @label Unresolved = 未解決\n  /// 選択。指す先のない参照は、別の要素に読み替えず未解決として保持する。\n  type Selection = NoSelection | Focused(Reference) | Unresolved(Reference)\n\n  /// 各モデルのファイルが取りうる内容。要素識別子を宣言の順に並べたもの。\n  pure val MODEL_FILES: ModelId -> Set[List[ElementId]] = Map(\n    \"モデルA\" -> Set([\"x\", \"y\"], [\"x\"], [\"x\", \"x\"]),\n    \"モデルB\" -> Set([\"x\"])\n  )\n\n  pure val A_X: Reference = (\"モデルA\", \"x\")\n  pure val A_Y: Reference = (\"モデルA\", \"y\")\n  pure val B_X: Reference = (\"モデルB\", \"x\")\n  pure val UNKNOWN_ELEMENT: Reference = (\"モデルA\", \"不明\")\n  pure val UNKNOWN_MODEL: Reference = (\"不明\", \"x\")\n\n  pure val REFERENCES: Set[Reference] = Set(A_X, A_Y, B_X, UNKNOWN_ELEMENT, UNKNOWN_MODEL)\n\n  /// 関連付けのファイルが取りうる内容。\n  pure val ASSOCIATION_FILES: Set[Set[Association]] = Set(\n    Set((A_X, B_X), (A_Y, B_X)),\n    Set((UNKNOWN_ELEMENT, B_X))\n  )\n\n  /// @label 関連付け\n  /// 関連付けのファイルの状態。\n  var associations: AssociationState\n\n  /// @label 選択\n  /// 利用者が見ている要素。\n  var selection: Selection\n\n  /// @label モデル\n  /// モデルごとの状態。\n  var models: ModelId -> ModelState\n\n  /// 参照が指す宣言の位置。読み込まれていないモデルからは何も見つからない。\n  pure def lookup(loaded: ModelId -> ModelState, r: Reference): Set[int] =\n    if (loaded.keys().contains(r._1))\n      match loaded.get(r._1) {\n        | ModelLoaded(ids) => ids.indices().filter(i => ids[i] == r._2)\n        | _ => Set()\n      }\n    else Set()\n\n  /// 参照の解決は、指す宣言がちょうど 1 つのときだけ成功する。\n  pure def resolves(loaded: ModelId -> ModelState, r: Reference): bool =\n    lookup(loaded, r).size() == 1\n\n  /// モデルと関連付け file が合致する。すべての端点が解決することをいい、1 つでも解決しなければ食い違う。\n  pure def endpointsResolve(loaded: ModelId -> ModelState, file: Set[Association]): bool =\n    file.forall(a => resolves(loaded, a._1) and resolves(loaded, a._2))\n\n  /// 関連付けの状態 s が、モデルとの合致・食い違いを正しく表している。\n  pure def agrees(loaded: ModelId -> ModelState, s: AssociationState): bool =\n    match s {\n      | Valid(file) => endpointsResolve(loaded, file)\n      | Stale(file) => not(endpointsResolve(loaded, file))\n      | _ => true\n    }\n\n  pure def locate(loaded: ModelId -> ModelState, r: Reference): Selection =\n    if (resolves(loaded, r)) Focused(r) else Unresolved(r)\n\n  pure def relocate(loaded: ModelId -> ModelState, s: Selection): Selection =\n    match s {\n      | NoSelection => NoSelection\n      | Focused(r) => locate(loaded, r)\n      | Unresolved(r) => locate(loaded, r)\n    }\n\n  pure def hasUniqueElements(ids: List[ElementId]): bool =\n    ids.indices().map(i => ids[i]).size() == ids.length()\n\n  /// モデル m を内容 ids で読み込んだ後のモデルの状態。\n  pure def load(loaded: ModelId -> ModelState, m: ModelId, ids: List[ElementId]): ModelId -> ModelState =\n    loaded.set(m, if (hasUniqueElements(ids)) ModelLoaded(ids) else ModelRejected)\n\n  /// どのモデルも、読込済か拒否のどちらかに決まっている。\n  val allModelsDecided: bool = models.keys().forall(m => models.get(m) != ModelNotLoaded)\n\n  /// 受け入れ済みの関連付け。\n  val declared: Set[Association] = match associations {\n    | Valid(file) => file\n    | Stale(file) => file\n    | _ => Set()\n  }\n\n  /// 選択中の要素と関連付けられている参照。\n  val neighbours: Set[Reference] =\n    declared.filter(a => selection == Focused(a._1)).map(a => a._2)\n      .union(declared.filter(a => selection == Focused(a._2)).map(a => a._1))\n\n  /// @label 初期化\n  /// 何も読み込まれておらず、何も選択されていない。\n  action init = all {\n    associations' = NotLoaded,\n    selection' = NoSelection,\n    models' = MODEL_FILES.keys().mapBy(_ => ModelNotLoaded),\n  }\n\n  /// @label モデルを読み込む\n  /// @label m = モデル\n  /// @label ids = 要素\n  /// モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、\n  /// 要素識別子が重複する内容は拒否する。選択は、同じ参照のまま解決し直す。\n  /// 関連付けの状態は、読み込んだ後のモデルとも合うので変わらない。\n  action loadModel(m: ModelId, ids: List[ElementId]): bool = all {\n    agrees(load(models, m, ids), associations),\n    associations' = associations,\n    models' = load(models, m, ids),\n    selection' = relocate(load(models, m, ids), selection),\n  }\n\n  /// @label モデルを読み込み、関連付けが陳腐化する\n  /// @label m = モデル\n  /// @label ids = 要素\n  /// モデルを読み込んだ結果、有効だった関連付けがモデルと食い違う。宣言は残る。\n  action loadModelMakingStale(m: ModelId, ids: List[ElementId]): bool = all {\n    associations == Valid(declared),\n    not(endpointsResolve(load(models, m, ids), declared)),\n    associations' = Stale(declared),\n    models' = load(models, m, ids),\n    selection' = relocate(load(models, m, ids), selection),\n  }\n\n  /// @label モデルを読み込み、関連付けが有効に戻る\n  /// @label m = モデル\n  /// @label ids = 要素\n  /// モデルを読み込んだ結果、陳腐化していた関連付けがモデルと合致する。\n  action loadModelMakingValid(m: ModelId, ids: List[ElementId]): bool = all {\n    associations == Stale(declared),\n    endpointsResolve(load(models, m, ids), declared),\n    associations' = Valid(declared),\n    models' = load(models, m, ids),\n    selection' = relocate(load(models, m, ids), selection),\n  }\n\n  /// @label 関連付けを受け入れる\n  /// @label file = 内容\n  /// 関連付けのファイルを読み、すべての端点が解決するので、内容を file に置き換えて有効とする。\n  /// 未読込のモデルがある間は読み込めない。\n  action acceptAssociations(file: Set[Association]): bool = all {\n    allModelsDecided,\n    endpointsResolve(models, file),\n    associations' = Valid(file),\n    models' = models,\n    selection' = selection,\n  }\n\n  /// @label 関連付けを拒否する\n  /// @label file = 内容\n  /// 関連付けのファイルを読み、解決しない端点が 1 つでもあるので、ファイル全体を拒否する。\n  /// 未読込のモデルがある間は読み込めない。\n  action rejectAssociations(file: Set[Association]): bool = all {\n    allModelsDecided,\n    not(endpointsResolve(models, file)),\n    associations' = Rejected,\n    models' = models,\n    selection' = selection,\n  }\n\n  /// @label 要素を選ぶ\n  /// @label r = 参照\n  /// 読み込まれているモデルの要素を選ぶ。\n  action selectElement(r: Reference): bool = all {\n    resolves(models, r),\n    selection' = Focused(r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label リンクを開く\n  /// @label r = 参照\n  /// 共有されたリンクのように、解決するとは限らない参照を選ぶ。モデルの読み込みを待たない。\n  action openLink(r: Reference): bool = all {\n    selection' = locate(models, r),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 関連を辿る\n  /// @label target = 移動先\n  /// 選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。\n  action follow(target: Reference): bool = all {\n    target.in(neighbours),\n    resolves(models, target),\n    selection' = Focused(target),\n    models' = models,\n    associations' = associations,\n  }\n\n  /// @label 1 ステップ\n  /// 読み込みか探索を 1 回行う。\n  action step = any {\n    nondet m = MODEL_FILES.keys().oneOf()\n    nondet ids = MODEL_FILES.get(m).oneOf()\n    loadModel(m, ids),\n    nondet m = MODEL_FILES.keys().oneOf()\n    nondet ids = MODEL_FILES.get(m).oneOf()\n    loadModelMakingStale(m, ids),\n    nondet m = MODEL_FILES.keys().oneOf()\n    nondet ids = MODEL_FILES.get(m).oneOf()\n    loadModelMakingValid(m, ids),\n    nondet file = ASSOCIATION_FILES.oneOf()\n    acceptAssociations(file),\n    nondet file = ASSOCIATION_FILES.oneOf()\n    rejectAssociations(file),\n    nondet r = REFERENCES.oneOf()\n    selectElement(r),\n    nondet r = REFERENCES.oneOf()\n    openLink(r),\n    nondet target = REFERENCES.oneOf()\n    follow(target),\n  }\n\n  /// @label 参照解決は一意\n  /// どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。\n  val resolutionIsUnique = REFERENCES.forall(r => lookup(models, r).size() <= 1)\n\n  /// @label 選択中の要素は解決する\n  /// 選択中として扱う参照は、必ず解決する。\n  val focusResolves = match selection {\n    | Focused(r) => resolves(models, r)\n    | _ => true\n  }\n\n  /// @label 未解決の選択は本当に解決しない\n  /// 未解決として扱う参照は解決しない。\n  val unresolvedDoesNotResolve = match selection {\n    | Unresolved(r) => not(resolves(models, r))\n    | _ => true\n  }\n\n  /// @label 合致していれば有効、食い違えば陳腐化\n  /// 受け入れ済みの関連付けは、モデルと合致するとき、そのときに限り有効であり、食い違えば陳腐化している。\n  val associationsAgreeWithModels = agrees(models, associations)\n\n  /// @label 関連付けの判定はモデルが出そろってから\n  /// 未読込のモデルがある間は、関連付けも未読込である。\n  val associationsWaitForModels = allModelsDecided or associations == NotLoaded\n}\n"
   },
   "generation": {
     "generator": "scripts/generate-data.ts",
@@ -101,18 +101,26 @@
       "semanticStatus": "unverified"
     },
     {
-      "localId": "inv:validAssociationsResolve",
+      "localId": "action:loadModelMakingStale",
       "targetView": "alloy",
-      "targetId": "pred:endpointsResolve",
-      "label": "有効な関連付けの端点は解決する",
+      "targetId": "pred:danglingEndpoint",
+      "label": "モデルの読み込みで端点が指す先を失うと、関連付けは陳腐化する",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
     {
-      "localId": "inv:staleAssociationsDoNotResolve",
+      "localId": "action:loadModelMakingValid",
       "targetView": "alloy",
-      "targetId": "pred:danglingEndpoint",
-      "label": "指す先を失った端点を含む関連付けを有効として扱わない",
+      "targetId": "pred:endpointsResolve",
+      "label": "モデルの読み込みで端点がすべて解決すると、関連付けは有効に戻る",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "inv:associationsAgreeWithModels",
+      "targetView": "alloy",
+      "targetId": "pred:endpointsResolve",
+      "label": "受け入れ済みの関連付けが有効なのは、端点がすべて解決するときに限る",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
@@ -210,8 +218,8 @@
       ],
       "description": "何も読み込まれておらず、何も選択されていない。",
       "span": {
-        "startLine": 125,
-        "endLine": 129
+        "startLine": 124,
+        "endLine": 128
       },
       "origin": "tool-output"
     },
@@ -232,16 +240,84 @@
           "type": "List[ElementId]"
         }
       ],
-      "guards": [],
+      "guards": [
+        "agrees(load(models, m, ids), associations)"
+      ],
       "updates": [
+        "associations' = associations",
         "models' = load(models, m, ids)",
-        "associations' = recheck(load(models, m, ids), associations)",
         "selection' = relocate(load(models, m, ids), selection)"
       ],
-      "description": "モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、 要素識別子が重複する内容は拒否する。関連付けと選択は、同じ参照のまま解決し直す。",
+      "description": "モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、 要素識別子が重複する内容は拒否する。選択は、同じ参照のまま解決し直す。 関連付けの状態は、読み込んだ後のモデルとも合うので変わらない。",
       "span": {
         "startLine": 136,
-        "endLine": 140
+        "endLine": 141
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "action:loadModelMakingStale",
+      "name": "loadModelMakingStale",
+      "displayName": "モデルを読み込み、関連付けが陳腐化する",
+      "role": "action",
+      "params": [
+        {
+          "name": "m",
+          "displayName": "モデル",
+          "type": "ModelId"
+        },
+        {
+          "name": "ids",
+          "displayName": "要素",
+          "type": "List[ElementId]"
+        }
+      ],
+      "guards": [
+        "associations == Valid(declared)",
+        "not(endpointsResolve(load(models, m, ids), declared))"
+      ],
+      "updates": [
+        "associations' = Stale(declared)",
+        "models' = load(models, m, ids)",
+        "selection' = relocate(load(models, m, ids), selection)"
+      ],
+      "description": "モデルを読み込んだ結果、有効だった関連付けがモデルと食い違う。宣言は残る。",
+      "span": {
+        "startLine": 147,
+        "endLine": 153
+      },
+      "origin": "tool-output"
+    },
+    {
+      "id": "action:loadModelMakingValid",
+      "name": "loadModelMakingValid",
+      "displayName": "モデルを読み込み、関連付けが有効に戻る",
+      "role": "action",
+      "params": [
+        {
+          "name": "m",
+          "displayName": "モデル",
+          "type": "ModelId"
+        },
+        {
+          "name": "ids",
+          "displayName": "要素",
+          "type": "List[ElementId]"
+        }
+      ],
+      "guards": [
+        "associations == Stale(declared)",
+        "endpointsResolve(load(models, m, ids), declared)"
+      ],
+      "updates": [
+        "associations' = Valid(declared)",
+        "models' = load(models, m, ids)",
+        "selection' = relocate(load(models, m, ids), selection)"
+      ],
+      "description": "モデルを読み込んだ結果、陳腐化していた関連付けがモデルと合致する。",
+      "span": {
+        "startLine": 159,
+        "endLine": 165
       },
       "origin": "tool-output"
     },
@@ -268,8 +344,8 @@
       ],
       "description": "関連付けのファイルを読み、すべての端点が解決するので、内容を file に置き換えて有効とする。 未読込のモデルがある間は読み込めない。",
       "span": {
-        "startLine": 146,
-        "endLine": 152
+        "startLine": 171,
+        "endLine": 177
       },
       "origin": "tool-output"
     },
@@ -296,8 +372,8 @@
       ],
       "description": "関連付けのファイルを読み、解決しない端点が 1 つでもあるので、ファイル全体を拒否する。 未読込のモデルがある間は読み込めない。",
       "span": {
-        "startLine": 158,
-        "endLine": 164
+        "startLine": 183,
+        "endLine": 189
       },
       "origin": "tool-output"
     },
@@ -323,8 +399,8 @@
       ],
       "description": "読み込まれているモデルの要素を選ぶ。",
       "span": {
-        "startLine": 169,
-        "endLine": 174
+        "startLine": 194,
+        "endLine": 199
       },
       "origin": "tool-output"
     },
@@ -348,8 +424,8 @@
       ],
       "description": "共有されたリンクのように、解決するとは限らない参照を選ぶ。モデルの読み込みを待たない。",
       "span": {
-        "startLine": 179,
-        "endLine": 183
+        "startLine": 204,
+        "endLine": 208
       },
       "origin": "tool-output"
     },
@@ -376,8 +452,8 @@
       ],
       "description": "選択中の要素から、関連付けられた要素へ移る。移動先が解決しなければ辿れない。",
       "span": {
-        "startLine": 188,
-        "endLine": 194
+        "startLine": 213,
+        "endLine": 219
       },
       "origin": "tool-output"
     },
@@ -391,8 +467,8 @@
       "updates": [],
       "description": "読み込みか探索を 1 回行う。",
       "span": {
-        "startLine": 198,
-        "endLine": 212
+        "startLine": 223,
+        "endLine": 243
       },
       "origin": "tool-output"
     }
@@ -404,14 +480,14 @@
       "displayName": "参照解決は一意",
       "description": "どの参照も、読み込まれているモデルの高々 1 つの宣言を指す。",
       "span": {
-        "startLine": 216,
-        "endLine": 216
+        "startLine": 247,
+        "endLine": 247
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
+        "seed": "0x830e08",
         "maxSamples": 2000,
         "maxSteps": 40
       }
@@ -422,14 +498,14 @@
       "displayName": "選択中の要素は解決する",
       "description": "選択中として扱う参照は、必ず解決する。",
       "span": {
-        "startLine": 220,
-        "endLine": 223
+        "startLine": 251,
+        "endLine": 254
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
+        "seed": "0x830e08",
         "maxSamples": 2000,
         "maxSteps": 40
       }
@@ -440,50 +516,32 @@
       "displayName": "未解決の選択は本当に解決しない",
       "description": "未解決として扱う参照は解決しない。",
       "span": {
-        "startLine": 227,
-        "endLine": 230
+        "startLine": 258,
+        "endLine": 261
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
+        "seed": "0x830e08",
         "maxSamples": 2000,
         "maxSteps": 40
       }
     },
     {
-      "id": "inv:validAssociationsResolve",
-      "name": "validAssociationsResolve",
-      "displayName": "有効な関連付けの端点は解決する",
-      "description": "有効として扱う関連付けは、すべての端点が解決する。",
+      "id": "inv:associationsAgreeWithModels",
+      "name": "associationsAgreeWithModels",
+      "displayName": "合致していれば有効、食い違えば陳腐化",
+      "description": "受け入れ済みの関連付けは、モデルと合致するとき、そのときに限り有効であり、食い違えば陳腐化している。",
       "span": {
-        "startLine": 234,
-        "endLine": 237
+        "startLine": 265,
+        "endLine": 265
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
-        "maxSamples": 2000,
-        "maxSteps": 40
-      }
-    },
-    {
-      "id": "inv:staleAssociationsDoNotResolve",
-      "name": "staleAssociationsDoNotResolve",
-      "displayName": "陳腐化した関連付けには解決しない端点がある",
-      "description": "陳腐化として扱う関連付けは、解決しない端点を含む。",
-      "span": {
-        "startLine": 241,
-        "endLine": 244
-      },
-      "origin": "tool-output",
-      "check": {
-        "evidence": "sampled-check",
-        "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
+        "seed": "0x830e08",
         "maxSamples": 2000,
         "maxSteps": 40
       }
@@ -494,14 +552,14 @@
       "displayName": "関連付けの判定はモデルが出そろってから",
       "description": "未読込のモデルがある間は、関連付けも未読込である。",
       "span": {
-        "startLine": 248,
-        "endLine": 248
+        "startLine": 269,
+        "endLine": 269
       },
       "origin": "tool-output",
       "check": {
         "evidence": "sampled-check",
         "outcome": "no-violation-found",
-        "seed": "0x94b2b9",
+        "seed": "0x830e08",
         "maxSamples": 2000,
         "maxSteps": 40
       }
@@ -509,8 +567,8 @@
   ],
   "simulation": {
     "evidence": "observed-execution",
-    "invocation": "quint run --backend typescript --mbt --no-invariant --seed 0x94b2b9 --max-samples 2 --n-traces 2 --max-steps 40",
-    "seed": "0x94b2b9",
+    "invocation": "quint run --backend typescript --mbt --no-invariant --seed 0x830e08 --max-samples 2 --n-traces 2 --max-steps 40",
+    "seed": "0x830e08",
     "maxSamples": 2,
     "maxSteps": 40,
     "traceCount": 2,
@@ -537,456 +595,42 @@
     },
     {
       "id": "state:1",
-      "label": "associations=未読込 | selection=未解決((不明, x)) | モデルA: 未読込 · モデルB: 未読込",
+      "label": "associations=未読込 | selection=選択なし | モデルA: 未読込 · モデルB: 読込済([x])",
       "labelLines": [
         "associations=未読込",
-        "selection=未解決((不明, x))",
+        "selection=選択なし",
         "モデルA: 未読込",
-        "モデルB: 未読込"
+        "モデルB: 読込済([x])"
       ],
       "initial": false,
       "values": {
         "associations": "NotLoaded",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelNotLoaded, \"モデルB\" -> ModelNotLoaded)"
+        "selection": "NoSelection",
+        "models": "Map(\"モデルA\" -> ModelNotLoaded, \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
       "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "state:2",
-      "label": "associations=未読込 | selection=未解決((不明, x)) | モデルA: 読込済([x, y]) · モデルB: 未読込",
+      "label": "associations=未読込 | selection=未解決((モデルA, y)) | モデルA: 未読込 · モデルB: 読込済([x])",
       "labelLines": [
         "associations=未読込",
-        "selection=未解決((不明, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 未読込"
+        "selection=未解決((モデルA, y))",
+        "モデルA: 未読込",
+        "モデルB: 読込済([x])"
       ],
       "initial": false,
       "values": {
         "associations": "NotLoaded",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelNotLoaded)"
+        "selection": "Unresolved((\"モデルA\", \"y\"))",
+        "models": "Map(\"モデルA\" -> ModelNotLoaded, \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "state:3",
-      "label": "associations=未読込 | selection=未解決((不明, x)) | モデルA: 拒否 · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=未解決((不明, x))",
-        "モデルA: 拒否",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:4",
-      "label": "associations=未読込 | selection=未解決((モデルB, x)) | モデルA: 拒否 · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=未解決((モデルB, x))",
-        "モデルA: 拒否",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Unresolved((\"モデルB\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:5",
-      "label": "associations=未読込 | selection=未解決((モデルA, x)) | モデルA: 拒否 · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=未解決((モデルA, x))",
-        "モデルA: 拒否",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Unresolved((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:6",
-      "label": "associations=未読込 | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:7",
-      "label": "associations=未読込 | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=未読込",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:8",
-      "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Valid(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 8,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:9",
-      "label": "associations=拒否 | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 6,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:10",
-      "label": "associations=拒否 | selection=未解決((モデルA, 不明)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=未解決((モデルA, 不明))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Unresolved((\"モデルA\", \"不明\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 5,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:11",
-      "label": "associations=拒否 | selection=選択中((モデルA, y)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルA, y))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルA\", \"y\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 5,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:12",
-      "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=未解決((不明, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
-        "selection=未解決((不明, x))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Valid(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:13",
-      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=未解決((不明, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
-        "selection=未解決((不明, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:14",
-      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルB, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
-        "selection=選択中((モデルB, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
-        "selection": "Focused((\"モデルB\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:15",
-      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルA, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:16",
-      "label": "associations=拒否 | selection=選択中((モデルA, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルA, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 5,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:17",
-      "label": "associations=拒否 | selection=未解決((不明, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=未解決((不明, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:18",
-      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルB, x))",
-        "モデルA: 読込済([x])",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルB\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:19",
-      "label": "associations=拒否 | selection=未解決((モデルA, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=未解決((モデルA, x))",
-        "モデルA: 拒否",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Unresolved((\"モデルA\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:20",
-      "label": "associations=拒否 | selection=未解決((モデルA, y)) | モデルA: 拒否 · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=未解決((モデルA, y))",
-        "モデルA: 拒否",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Unresolved((\"モデルA\", \"y\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:21",
-      "label": "associations=拒否 | selection=未解決((不明, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=未解決((不明, x))",
-        "モデルA: 拒否",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Unresolved((\"不明\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:22",
-      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
-      "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルB, x))",
-        "モデルA: 拒否",
-        "モデルB: 読込済([x])"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルB\", \"x\"))",
-        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
-      },
-      "observedCount": 6,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:23",
-      "label": "associations=未読込 | selection=選択なし | モデルA: 読込済([x]) · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=選択なし",
-        "モデルA: 読込済([x])",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "NoSelection",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:24",
-      "label": "associations=未読込 | selection=選択なし | モデルA: 読込済([x, y]) · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=選択なし",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "NoSelection",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:25",
-      "label": "associations=未読込 | selection=選択中((モデルA, y)) | モデルA: 読込済([x, y]) · モデルB: 未読込",
-      "labelLines": [
-        "associations=未読込",
-        "selection=選択中((モデルA, y))",
-        "モデルA: 読込済([x, y])",
-        "モデルB: 未読込"
-      ],
-      "initial": false,
-      "values": {
-        "associations": "NotLoaded",
-        "selection": "Focused((\"モデルA\", \"y\"))",
-        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelNotLoaded)"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "state:26",
       "label": "associations=未読込 | selection=選択中((モデルA, y)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
       "labelLines": [
         "associations=未読込",
@@ -1004,7 +648,7 @@
       "origin": "tool-output"
     },
     {
-      "id": "state:27",
+      "id": "state:4",
       "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルA, y)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
       "labelLines": [
         "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
@@ -1018,29 +662,29 @@
         "selection": "Focused((\"モデルA\", \"y\"))",
         "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
-      "observedCount": 5,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "state:28",
-      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
+      "id": "state:5",
+      "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
       "labelLines": [
-        "associations=拒否",
-        "selection=選択中((モデルB, x))",
+        "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
+        "selection=選択中((モデルA, x))",
         "モデルA: 読込済([x, y])",
         "モデルB: 読込済([x])"
       ],
       "initial": false,
       "values": {
-        "associations": "Rejected",
-        "selection": "Focused((\"モデルB\", \"x\"))",
+        "associations": "Valid(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
+        "selection": "Focused((\"モデルA\", \"x\"))",
         "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
-      "observedCount": 3,
+      "observedCount": 6,
       "origin": "tool-output"
     },
     {
-      "id": "state:29",
+      "id": "state:6",
       "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルB, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
       "labelLines": [
         "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
@@ -1054,11 +698,101 @@
         "selection": "Focused((\"モデルB\", \"x\"))",
         "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
+      "observedCount": 4,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:7",
+      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルB, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
+        "selection=選択中((モデルB, x))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
+        "selection": "Focused((\"モデルB\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
       "observedCount": 2,
       "origin": "tool-output"
     },
     {
-      "id": "state:30",
+      "id": "state:8",
+      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=選択中((モデルA, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
+        "selection=選択中((モデルA, x))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
+        "selection": "Focused((\"モデルA\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:9",
+      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中((モデルB, x))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused((\"モデルB\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 16,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:10",
+      "label": "associations=拒否 | selection=選択中((モデルA, x)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中((モデルA, x))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused((\"モデルA\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 8,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:11",
+      "label": "associations=拒否 | selection=選択中((モデルA, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中((モデルA, x))",
+        "モデルA: 読込済([x, y])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused((\"モデルA\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:12",
       "label": "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=未解決((モデルA, 不明)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
       "labelLines": [
         "associations=有効({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
@@ -1072,7 +806,187 @@
         "selection": "Unresolved((\"モデルA\", \"不明\"))",
         "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
       },
-      "observedCount": 8,
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:13",
+      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 読込済([x, y]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中((モデルB, x))",
+        "モデルA: 読込済([x, y])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused((\"モデルB\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\", \"y\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:14",
+      "label": "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))}) | selection=未解決((モデルA, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=陳腐化({((モデルA, x), (モデルB, x)), ((モデルA, y), (モデルB, x))})",
+        "selection=未解決((モデルA, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Stale(Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\"))))",
+        "selection": "Unresolved((\"モデルA\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:15",
+      "label": "associations=拒否 | selection=未解決((モデルA, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=未解決((モデルA, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Unresolved((\"モデルA\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 3,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:16",
+      "label": "associations=拒否 | selection=選択中((モデルB, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=選択中((モデルB, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Focused((\"モデルB\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 13,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:17",
+      "label": "associations=未読込 | selection=選択なし | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=未読込",
+        "selection=選択なし",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "NotLoaded",
+        "selection": "NoSelection",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:18",
+      "label": "associations=未読込 | selection=未解決((不明, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=未読込",
+        "selection=未解決((不明, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "NotLoaded",
+        "selection": "Unresolved((\"不明\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 3,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:19",
+      "label": "associations=未読込 | selection=選択中((モデルB, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=未読込",
+        "selection=選択中((モデルB, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "NotLoaded",
+        "selection": "Focused((\"モデルB\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:20",
+      "label": "associations=拒否 | selection=未解決((不明, x)) | モデルA: 拒否 · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=未解決((不明, x))",
+        "モデルA: 拒否",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Unresolved((\"不明\", \"x\"))",
+        "models": "Map(\"モデルA\" -> ModelRejected, \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 5,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:21",
+      "label": "associations=拒否 | selection=未解決((モデルA, 不明)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=未解決((モデルA, 不明))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Unresolved((\"モデルA\", \"不明\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "state:22",
+      "label": "associations=拒否 | selection=未解決((モデルA, y)) | モデルA: 読込済([x]) · モデルB: 読込済([x])",
+      "labelLines": [
+        "associations=拒否",
+        "selection=未解決((モデルA, y))",
+        "モデルA: 読込済([x])",
+        "モデルB: 読込済([x])"
+      ],
+      "initial": false,
+      "values": {
+        "associations": "Rejected",
+        "selection": "Unresolved((\"モデルA\", \"y\"))",
+        "models": "Map(\"モデルA\" -> ModelLoaded([\"x\"]), \"モデルB\" -> ModelLoaded([\"x\"]))"
+      },
+      "observedCount": 2,
       "origin": "tool-output"
     }
   ],
@@ -1081,28 +995,29 @@
       "id": "transition:0",
       "from": "state:0",
       "to": "state:1",
-      "action": "action:openLink",
+      "action": "action:loadModel",
       "args": {
-        "r": "(\"不明\", \"x\")"
+        "ids": "[\"x\"]",
+        "m": "\"モデルB\""
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "transition:1",
       "from": "state:1",
-      "to": "state:1",
+      "to": "state:2",
       "action": "action:openLink",
       "args": {
-        "r": "(\"不明\", \"x\")"
+        "r": "(\"モデルA\", \"y\")"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:2",
-      "from": "state:1",
-      "to": "state:2",
+      "from": "state:2",
+      "to": "state:3",
       "action": "action:loadModel",
       "args": {
         "ids": "[\"x\", \"y\"]",
@@ -1113,32 +1028,20 @@
     },
     {
       "id": "transition:3",
-      "from": "state:2",
-      "to": "state:3",
-      "action": "action:loadModel",
+      "from": "state:3",
+      "to": "state:4",
+      "action": "action:acceptAssociations",
       "args": {
-        "ids": "[\"x\", \"x\"]",
-        "m": "\"モデルA\""
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:4",
-      "from": "state:3",
-      "to": "state:4",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルB\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:5",
       "from": "state:4",
       "to": "state:5",
-      "action": "action:openLink",
+      "action": "action:selectElement",
       "args": {
         "r": "(\"モデルA\", \"x\")"
       },
@@ -1146,12 +1049,23 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:6",
+      "id": "transition:5",
       "from": "state:5",
-      "to": "state:5",
-      "action": "action:loadModel",
+      "to": "state:6",
+      "action": "action:selectElement",
       "args": {
-        "ids": "[\"x\", \"x\"]",
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:6",
+      "from": "state:6",
+      "to": "state:7",
+      "action": "action:loadModelMakingStale",
+      "args": {
+        "ids": "[\"x\"]",
         "m": "\"モデルA\""
       },
       "observedCount": 1,
@@ -1159,8 +1073,63 @@
     },
     {
       "id": "transition:7",
-      "from": "state:5",
-      "to": "state:6",
+      "from": "state:7",
+      "to": "state:8",
+      "action": "action:follow",
+      "args": {
+        "target": "(\"モデルA\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:8",
+      "from": "state:8",
+      "to": "state:7",
+      "action": "action:follow",
+      "args": {
+        "target": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:9",
+      "from": "state:7",
+      "to": "state:9",
+      "action": "action:rejectAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:10",
+      "from": "state:9",
+      "to": "state:9",
+      "action": "action:selectElement",
+      "args": {
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:11",
+      "from": "state:9",
+      "to": "state:10",
+      "action": "action:selectElement",
+      "args": {
+        "r": "(\"モデルA\", \"x\")"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:12",
+      "from": "state:10",
+      "to": "state:11",
       "action": "action:loadModel",
       "args": {
         "ids": "[\"x\", \"y\"]",
@@ -1170,9 +1139,20 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:8",
-      "from": "state:6",
-      "to": "state:7",
+      "id": "transition:13",
+      "from": "state:11",
+      "to": "state:5",
+      "action": "action:acceptAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:14",
+      "from": "state:5",
+      "to": "state:5",
       "action": "action:loadModel",
       "args": {
         "ids": "[\"x\"]",
@@ -1182,53 +1162,9 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:9",
-      "from": "state:7",
-      "to": "state:8",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:10",
-      "from": "state:8",
-      "to": "state:8",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:11",
-      "from": "state:8",
-      "to": "state:8",
-      "action": "action:selectElement",
-      "args": {
-        "r": "(\"モデルA\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:12",
-      "from": "state:8",
-      "to": "state:9",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:13",
-      "from": "state:9",
-      "to": "state:10",
+      "id": "transition:15",
+      "from": "state:5",
+      "to": "state:12",
       "action": "action:openLink",
       "args": {
         "r": "(\"モデルA\", \"不明\")"
@@ -1237,67 +1173,47 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:14",
-      "from": "state:10",
-      "to": "state:11",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"y\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:15",
-      "from": "state:11",
-      "to": "state:9",
-      "action": "action:selectElement",
-      "args": {
-        "r": "(\"モデルA\", \"x\")"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
       "id": "transition:16",
-      "from": "state:9",
-      "to": "state:9",
-      "action": "action:selectElement",
+      "from": "state:12",
+      "to": "state:12",
+      "action": "action:loadModel",
       "args": {
-        "r": "(\"モデルA\", \"x\")"
+        "ids": "[\"x\", \"y\"]",
+        "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:17",
-      "from": "state:9",
-      "to": "state:8",
-      "action": "action:acceptAssociations",
+      "from": "state:12",
+      "to": "state:5",
+      "action": "action:openLink",
       "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+        "r": "(\"モデルA\", \"x\")"
       },
-      "observedCount": 2,
+      "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:18",
-      "from": "state:8",
-      "to": "state:12",
-      "action": "action:openLink",
+      "from": "state:5",
+      "to": "state:8",
+      "action": "action:loadModelMakingStale",
       "args": {
-        "r": "(\"不明\", \"x\")"
+        "ids": "[\"x\"]",
+        "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:19",
-      "from": "state:12",
-      "to": "state:13",
-      "action": "action:loadModel",
+      "from": "state:8",
+      "to": "state:5",
+      "action": "action:loadModelMakingValid",
       "args": {
-        "ids": "[\"x\"]",
+        "ids": "[\"x\", \"y\"]",
         "m": "\"モデルA\""
       },
       "observedCount": 1,
@@ -1305,20 +1221,31 @@
     },
     {
       "id": "transition:20",
-      "from": "state:13",
-      "to": "state:14",
-      "action": "action:selectElement",
+      "from": "state:5",
+      "to": "state:6",
+      "action": "action:follow",
       "args": {
-        "r": "(\"モデルB\", \"x\")"
+        "target": "(\"モデルB\", \"x\")"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:21",
-      "from": "state:14",
-      "to": "state:15",
-      "action": "action:selectElement",
+      "from": "state:6",
+      "to": "state:13",
+      "action": "action:rejectAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:22",
+      "from": "state:13",
+      "to": "state:11",
+      "action": "action:openLink",
       "args": {
         "r": "(\"モデルA\", \"x\")"
       },
@@ -1326,21 +1253,33 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:22",
-      "from": "state:15",
-      "to": "state:15",
-      "action": "action:loadModel",
+      "id": "transition:23",
+      "from": "state:5",
+      "to": "state:14",
+      "action": "action:loadModelMakingStale",
       "args": {
-        "ids": "[\"x\"]",
+        "ids": "[\"x\", \"x\"]",
         "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:23",
-      "from": "state:15",
-      "to": "state:16",
+      "id": "transition:24",
+      "from": "state:14",
+      "to": "state:14",
+      "action": "action:loadModel",
+      "args": {
+        "ids": "[\"x\"]",
+        "m": "\"モデルB\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:25",
+      "from": "state:14",
+      "to": "state:15",
       "action": "action:rejectAssociations",
       "args": {
         "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
@@ -1349,31 +1288,9 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:24",
-      "from": "state:16",
-      "to": "state:17",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"不明\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:25",
-      "from": "state:17",
-      "to": "state:16",
-      "action": "action:selectElement",
-      "args": {
-        "r": "(\"モデルA\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
       "id": "transition:26",
-      "from": "state:16",
-      "to": "state:16",
+      "from": "state:15",
+      "to": "state:15",
       "action": "action:loadModel",
       "args": {
         "ids": "[\"x\"]",
@@ -1384,8 +1301,19 @@
     },
     {
       "id": "transition:27",
+      "from": "state:15",
+      "to": "state:16",
+      "action": "action:selectElement",
+      "args": {
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:28",
       "from": "state:16",
-      "to": "state:18",
+      "to": "state:16",
       "action": "action:openLink",
       "args": {
         "r": "(\"モデルB\", \"x\")"
@@ -1394,26 +1322,14 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:28",
-      "from": "state:18",
-      "to": "state:18",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルB\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
       "id": "transition:29",
-      "from": "state:18",
+      "from": "state:16",
       "to": "state:16",
       "action": "action:selectElement",
       "args": {
-        "r": "(\"モデルA\", \"x\")"
+        "r": "(\"モデルB\", \"x\")"
       },
-      "observedCount": 1,
+      "observedCount": 4,
       "origin": "tool-output"
     },
     {
@@ -1424,13 +1340,24 @@
       "args": {
         "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
       },
-      "observedCount": 1,
+      "observedCount": 3,
       "origin": "tool-output"
     },
     {
       "id": "transition:31",
       "from": "state:16",
-      "to": "state:19",
+      "to": "state:16",
+      "action": "action:rejectAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:32",
+      "from": "state:16",
+      "to": "state:16",
       "action": "action:loadModel",
       "args": {
         "ids": "[\"x\", \"x\"]",
@@ -1440,20 +1367,21 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:32",
-      "from": "state:19",
-      "to": "state:20",
-      "action": "action:openLink",
+      "id": "transition:33",
+      "from": "state:1",
+      "to": "state:17",
+      "action": "action:loadModel",
       "args": {
-        "r": "(\"モデルA\", \"y\")"
+        "ids": "[\"x\", \"x\"]",
+        "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:33",
-      "from": "state:20",
-      "to": "state:21",
+      "id": "transition:34",
+      "from": "state:17",
+      "to": "state:18",
       "action": "action:openLink",
       "args": {
         "r": "(\"不明\", \"x\")"
@@ -1462,9 +1390,21 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:34",
-      "from": "state:21",
-      "to": "state:22",
+      "id": "transition:35",
+      "from": "state:18",
+      "to": "state:18",
+      "action": "action:loadModel",
+      "args": {
+        "ids": "[\"x\"]",
+        "m": "\"モデルB\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:36",
+      "from": "state:18",
+      "to": "state:19",
       "action": "action:selectElement",
       "args": {
         "r": "(\"モデルB\", \"x\")"
@@ -1473,202 +1413,64 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:35",
-      "from": "state:22",
-      "to": "state:22",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルB\""
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:36",
-      "from": "state:22",
-      "to": "state:22",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\", \"x\"]",
-        "m": "\"モデルA\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
       "id": "transition:37",
-      "from": "state:22",
-      "to": "state:22",
-      "action": "action:rejectAssociations",
+      "from": "state:19",
+      "to": "state:18",
+      "action": "action:openLink",
       "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+        "r": "(\"不明\", \"x\")"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:38",
-      "from": "state:22",
-      "to": "state:22",
+      "from": "state:18",
+      "to": "state:20",
       "action": "action:rejectAssociations",
       "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:39",
-      "from": "state:0",
-      "to": "state:23",
-      "action": "action:loadModel",
+      "from": "state:20",
+      "to": "state:20",
+      "action": "action:openLink",
       "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルA\""
+        "r": "(\"不明\", \"x\")"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:40",
-      "from": "state:23",
-      "to": "state:24",
+      "from": "state:20",
+      "to": "state:20",
       "action": "action:loadModel",
       "args": {
-        "ids": "[\"x\", \"y\"]",
-        "m": "\"モデルA\""
+        "ids": "[\"x\"]",
+        "m": "\"モデルB\""
       },
-      "observedCount": 1,
+      "observedCount": 2,
       "origin": "tool-output"
     },
     {
       "id": "transition:41",
-      "from": "state:24",
-      "to": "state:25",
-      "action": "action:openLink",
+      "from": "state:20",
+      "to": "state:20",
+      "action": "action:rejectAssociations",
       "args": {
-        "r": "(\"モデルA\", \"y\")"
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
       "id": "transition:42",
-      "from": "state:25",
-      "to": "state:26",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルB\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:43",
-      "from": "state:26",
-      "to": "state:11",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:44",
-      "from": "state:11",
-      "to": "state:27",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:45",
-      "from": "state:27",
-      "to": "state:11",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:46",
-      "from": "state:11",
-      "to": "state:11",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:47",
-      "from": "state:11",
-      "to": "state:28",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルB\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:48",
-      "from": "state:28",
-      "to": "state:28",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:49",
-      "from": "state:28",
-      "to": "state:29",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:50",
-      "from": "state:29",
-      "to": "state:14",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルA\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:51",
-      "from": "state:14",
-      "to": "state:14",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\"]",
-        "m": "\"モデルB\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:52",
-      "from": "state:14",
+      "from": "state:20",
       "to": "state:15",
       "action": "action:openLink",
       "args": {
@@ -1678,174 +1480,30 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:53",
-      "from": "state:15",
-      "to": "state:8",
+      "id": "transition:43",
+      "from": "state:16",
+      "to": "state:9",
       "action": "action:loadModel",
       "args": {
-        "ids": "[\"x\", \"y\"]",
+        "ids": "[\"x\"]",
         "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:54",
-      "from": "state:8",
-      "to": "state:8",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:55",
-      "from": "state:8",
-      "to": "state:29",
-      "action": "action:follow",
-      "args": {
-        "target": "(\"モデルB\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:56",
-      "from": "state:29",
-      "to": "state:28",
+      "id": "transition:44",
+      "from": "state:9",
+      "to": "state:9",
       "action": "action:rejectAssociations",
       "args": {
         "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
       },
-      "observedCount": 1,
+      "observedCount": 4,
       "origin": "tool-output"
     },
     {
-      "id": "transition:57",
-      "from": "state:28",
-      "to": "state:10",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"不明\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:58",
-      "from": "state:10",
-      "to": "state:30",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:59",
-      "from": "state:30",
-      "to": "state:30",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 3,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:60",
-      "from": "state:30",
-      "to": "state:30",
-      "action": "action:loadModel",
-      "args": {
-        "ids": "[\"x\", \"y\"]",
-        "m": "\"モデルA\""
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:61",
-      "from": "state:30",
-      "to": "state:10",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 2,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:62",
-      "from": "state:10",
-      "to": "state:10",
-      "action": "action:rejectAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:63",
-      "from": "state:30",
-      "to": "state:30",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"不明\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:64",
-      "from": "state:30",
-      "to": "state:27",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"y\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:65",
-      "from": "state:27",
-      "to": "state:27",
-      "action": "action:acceptAssociations",
-      "args": {
-        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:66",
-      "from": "state:27",
-      "to": "state:8",
-      "action": "action:selectElement",
-      "args": {
-        "r": "(\"モデルA\", \"x\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:67",
-      "from": "state:8",
-      "to": "state:27",
-      "action": "action:openLink",
-      "args": {
-        "r": "(\"モデルA\", \"y\")"
-      },
-      "observedCount": 1,
-      "origin": "tool-output"
-    },
-    {
-      "id": "transition:68",
+      "id": "transition:45",
       "from": "state:9",
       "to": "state:9",
       "action": "action:loadModel",
@@ -1857,23 +1515,180 @@
       "origin": "tool-output"
     },
     {
-      "id": "transition:69",
+      "id": "transition:46",
       "from": "state:9",
       "to": "state:9",
       "action": "action:rejectAssociations",
       "args": {
-        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 3,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:47",
+      "from": "state:9",
+      "to": "state:10",
+      "action": "action:openLink",
+      "args": {
+        "r": "(\"モデルA\", \"x\")"
       },
       "observedCount": 1,
       "origin": "tool-output"
     },
     {
-      "id": "transition:70",
-      "from": "state:8",
-      "to": "state:27",
+      "id": "transition:48",
+      "from": "state:10",
+      "to": "state:9",
+      "action": "action:openLink",
+      "args": {
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:49",
+      "from": "state:9",
+      "to": "state:21",
+      "action": "action:openLink",
+      "args": {
+        "r": "(\"モデルA\", \"不明\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:50",
+      "from": "state:21",
+      "to": "state:10",
       "action": "action:selectElement",
       "args": {
+        "r": "(\"モデルA\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:51",
+      "from": "state:10",
+      "to": "state:10",
+      "action": "action:rejectAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"不明\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:52",
+      "from": "state:10",
+      "to": "state:9",
+      "action": "action:selectElement",
+      "args": {
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:53",
+      "from": "state:9",
+      "to": "state:9",
+      "action": "action:loadModel",
+      "args": {
+        "ids": "[\"x\"]",
+        "m": "\"モデルA\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:54",
+      "from": "state:10",
+      "to": "state:10",
+      "action": "action:selectElement",
+      "args": {
+        "r": "(\"モデルA\", \"x\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:55",
+      "from": "state:10",
+      "to": "state:10",
+      "action": "action:rejectAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:56",
+      "from": "state:10",
+      "to": "state:22",
+      "action": "action:openLink",
+      "args": {
         "r": "(\"モデルA\", \"y\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:57",
+      "from": "state:22",
+      "to": "state:9",
+      "action": "action:openLink",
+      "args": {
+        "r": "(\"モデルB\", \"x\")"
+      },
+      "observedCount": 2,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:58",
+      "from": "state:9",
+      "to": "state:22",
+      "action": "action:openLink",
+      "args": {
+        "r": "(\"モデルA\", \"y\")"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:59",
+      "from": "state:9",
+      "to": "state:13",
+      "action": "action:loadModel",
+      "args": {
+        "ids": "[\"x\", \"y\"]",
+        "m": "\"モデルA\""
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:60",
+      "from": "state:13",
+      "to": "state:6",
+      "action": "action:acceptAssociations",
+      "args": {
+        "file": "Set(((\"モデルA\", \"x\"), (\"モデルB\", \"x\")), ((\"モデルA\", \"y\"), (\"モデルB\", \"x\")))"
+      },
+      "observedCount": 1,
+      "origin": "tool-output"
+    },
+    {
+      "id": "transition:61",
+      "from": "state:6",
+      "to": "state:6",
+      "action": "action:loadModel",
+      "args": {
+        "ids": "[\"x\", \"y\"]",
+        "m": "\"モデルA\""
       },
       "observedCount": 1,
       "origin": "tool-output"

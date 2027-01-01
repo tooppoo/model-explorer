@@ -13,12 +13,11 @@
       "resolutionIsUnique",
       "focusResolves",
       "unresolvedDoesNotResolve",
-      "validAssociationsResolve",
-      "staleAssociationsDoNotResolve",
+      "associationsAgreeWithModels",
       "associationsWaitForModels"
     ],
     "simulation": {
-      "seed": "0x94b2b9",
+      "seed": "0x830e08",
       "maxSamples": 2000,
       "maxSteps": 40,
       "traces": 2

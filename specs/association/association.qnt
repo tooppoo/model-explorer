@@ -75,9 +75,17 @@ module association {
   pure def resolves(loaded: ModelId -> ModelState, r: Reference): bool =
     lookup(loaded, r).size() == 1
 
-  /// 関連付け file の、すべての端点が解決する。
+  /// モデルと関連付け file が合致する。すべての端点が解決することをいい、1 つでも解決しなければ食い違う。
   pure def endpointsResolve(loaded: ModelId -> ModelState, file: Set[Association]): bool =
     file.forall(a => resolves(loaded, a._1) and resolves(loaded, a._2))
+
+  /// 関連付けの状態 s が、モデルとの合致・食い違いを正しく表している。
+  pure def agrees(loaded: ModelId -> ModelState, s: AssociationState): bool =
+    match s {
+      | Valid(file) => endpointsResolve(loaded, file)
+      | Stale(file) => not(endpointsResolve(loaded, file))
+      | _ => true
+    }
 
   pure def locate(loaded: ModelId -> ModelState, r: Reference): Selection =
     if (resolves(loaded, r)) Focused(r) else Unresolved(r)
@@ -87,15 +95,6 @@ module association {
       | NoSelection => NoSelection
       | Focused(r) => locate(loaded, r)
       | Unresolved(r) => locate(loaded, r)
-    }
-
-  /// 受け入れ済みの関連付けは、モデルが変わるたびに有効か陳腐化かを判定し直す。
-  pure def recheck(loaded: ModelId -> ModelState, s: AssociationState): AssociationState =
-    match s {
-      | NotLoaded => NotLoaded
-      | Rejected => Rejected
-      | Valid(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)
-      | Stale(file) => if (endpointsResolve(loaded, file)) Valid(file) else Stale(file)
     }
 
   pure def hasUniqueElements(ids: List[ElementId]): bool =
@@ -132,10 +131,36 @@ module association {
   /// @label m = モデル
   /// @label ids = 要素
   /// モデル m のファイルを読み、内容を ids に置き換える。再読み込みも同じ操作で、
-  /// 要素識別子が重複する内容は拒否する。関連付けと選択は、同じ参照のまま解決し直す。
+  /// 要素識別子が重複する内容は拒否する。選択は、同じ参照のまま解決し直す。
+  /// 関連付けの状態は、読み込んだ後のモデルとも合うので変わらない。
   action loadModel(m: ModelId, ids: List[ElementId]): bool = all {
+    agrees(load(models, m, ids), associations),
+    associations' = associations,
     models' = load(models, m, ids),
-    associations' = recheck(load(models, m, ids), associations),
+    selection' = relocate(load(models, m, ids), selection),
+  }
+
+  /// @label モデルを読み込み、関連付けが陳腐化する
+  /// @label m = モデル
+  /// @label ids = 要素
+  /// モデルを読み込んだ結果、有効だった関連付けがモデルと食い違う。宣言は残る。
+  action loadModelMakingStale(m: ModelId, ids: List[ElementId]): bool = all {
+    associations == Valid(declared),
+    not(endpointsResolve(load(models, m, ids), declared)),
+    associations' = Stale(declared),
+    models' = load(models, m, ids),
+    selection' = relocate(load(models, m, ids), selection),
+  }
+
+  /// @label モデルを読み込み、関連付けが有効に戻る
+  /// @label m = モデル
+  /// @label ids = 要素
+  /// モデルを読み込んだ結果、陳腐化していた関連付けがモデルと合致する。
+  action loadModelMakingValid(m: ModelId, ids: List[ElementId]): bool = all {
+    associations == Stale(declared),
+    endpointsResolve(load(models, m, ids), declared),
+    associations' = Valid(declared),
+    models' = load(models, m, ids),
     selection' = relocate(load(models, m, ids), selection),
   }
 
@@ -199,6 +224,12 @@ module association {
     nondet m = MODEL_FILES.keys().oneOf()
     nondet ids = MODEL_FILES.get(m).oneOf()
     loadModel(m, ids),
+    nondet m = MODEL_FILES.keys().oneOf()
+    nondet ids = MODEL_FILES.get(m).oneOf()
+    loadModelMakingStale(m, ids),
+    nondet m = MODEL_FILES.keys().oneOf()
+    nondet ids = MODEL_FILES.get(m).oneOf()
+    loadModelMakingValid(m, ids),
     nondet file = ASSOCIATION_FILES.oneOf()
     acceptAssociations(file),
     nondet file = ASSOCIATION_FILES.oneOf()
@@ -229,19 +260,9 @@ module association {
     | _ => true
   }
 
-  /// @label 有効な関連付けの端点は解決する
-  /// 有効として扱う関連付けは、すべての端点が解決する。
-  val validAssociationsResolve = match associations {
-    | Valid(file) => endpointsResolve(models, file)
-    | _ => true
-  }
-
-  /// @label 陳腐化した関連付けには解決しない端点がある
-  /// 陳腐化として扱う関連付けは、解決しない端点を含む。
-  val staleAssociationsDoNotResolve = match associations {
-    | Stale(file) => not(endpointsResolve(models, file))
-    | _ => true
-  }
+  /// @label 合致していれば有効、食い違えば陳腐化
+  /// 受け入れ済みの関連付けは、モデルと合致するとき、そのときに限り有効であり、食い違えば陳腐化している。
+  val associationsAgreeWithModels = agrees(models, associations)
 
   /// @label 関連付けの判定はモデルが出そろってから
   /// 未読込のモデルがある間は、関連付けも未読込である。

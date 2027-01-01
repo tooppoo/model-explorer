@@ -30,7 +30,16 @@ test("states, observed transitions and sampled invariants can be read", async ({
   await quintList(page).getByRole("button", { name: "選択中の要素は解決する" }).click();
   await expect(detail(page).locator(".detail-header")).toContainText("no violation in 2000 samples");
 
-  for (const action of ["モデルを読み込む", "関連付けを受け入れる", "関連付けを拒否する", "要素を選ぶ", "リンクを開く", "関連を辿る"]) {
+  for (const action of [
+    "モデルを読み込む",
+    "モデルを読み込み、関連付けが陳腐化する",
+    "モデルを読み込み、関連付けが有効に戻る",
+    "関連付けを受け入れる",
+    "関連付けを拒否する",
+    "要素を選ぶ",
+    "リンクを開く",
+    "関連を辿る",
+  ]) {
     await quintList(page).getByRole("button", { name: action, exact: true }).click();
     expect(await detail(page).locator("table.transitions tbody tr").count(), action).toBeGreaterThan(0);
   }
@@ -41,6 +50,20 @@ test("states are headed by the association's state, and every state of it is obs
   await expect(page.locator("g.node").first()).toBeVisible();
   const headings = await page.locator("g.node .node-title").allTextContents();
   expect(new Set(headings.map((h) => /^\s*associations=([^\s(]+)/.exec(h)?.[1]))).toEqual(new Set(["未読込", "有効", "陳腐化", "拒否"]));
+});
+
+test("a wide column keeps its heading in view while the table scrolls sideways", async ({ page }) => {
+  await page.getByRole("tab", { name: "State transitions (Quint)" }).click();
+  await quintList(page).getByRole("button", { name: "モデルを読み込む", exact: true }).click();
+  const scroller = detail(page).locator(".table-scroll");
+  await scroller.evaluate((e) => e.scrollTo(150, 200));
+  const shown = await scroller.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e.querySelector("th")!);
+    const [text, table] = [range.getBoundingClientRect(), e.getBoundingClientRect()];
+    return { scrolled: e.scrollLeft, inside: text.left >= table.left && text.right <= table.right && Math.abs(text.top - table.top) < 12 };
+  });
+  expect(shown).toEqual({ scrolled: 150, inside: true });
 });
 
 test("a declared correspondence leads to the other view and back", async ({ page }) => {

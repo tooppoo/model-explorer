@@ -11,8 +11,15 @@ module association_test {
 
   val current: Snapshot = { models: models, associations: associations }
 
+  /// モデルのファイルを読む。関連付けの状態が変わるかどうかは、内容と関連付けで決まる。
+  action readModel(m: ModelId, ids: List[ElementId]): bool = any {
+    loadModel(m, ids),
+    loadModelMakingStale(m, ids),
+    loadModelMakingValid(m, ids),
+  }
+
   /// 関連付けのファイルを読む。受け入れるか拒否するかは内容とモデルで決まる。
-  action loadAssociations(file: Set[Association]): bool = any {
+  action readAssociations(file: Set[Association]): bool = any {
     acceptAssociations(file),
     rejectAssociations(file),
   }
@@ -27,10 +34,10 @@ module association_test {
   }
 
   action modelsLoaded = init
-    .then(loadModel("モデルA", ["x", "y"]))
-    .then(loadModel("モデルB", ["x"]))
+    .then(readModel("モデルA", ["x", "y"]))
+    .then(readModel("モデルB", ["x"]))
 
-  action allLoaded = modelsLoaded.then(loadAssociations(LINKS))
+  action allLoaded = modelsLoaded.then(readAssociations(LINKS))
 
   run followsAssociationInBothDirectionsTest = allLoaded
     .then(selectElement(A_Y))
@@ -45,7 +52,7 @@ module association_test {
     .fail()
 
   run duplicateElementIdRejectsModelTest = allLoaded
-    .then(loadModel("モデルA", ["x", "x"]))
+    .then(readModel("モデルA", ["x", "x"]))
     .expect(and {
       models.get("モデルA") == ModelRejected,
       not(resolves(models, A_X)),
@@ -55,35 +62,44 @@ module association_test {
     .expect(not(resolves(Map("モデルA" -> ModelLoaded(["x", "x"])), A_X)))
 
   run missingEndpointRejectsAssociationsTest = allLoaded
-    .then(loadAssociations(Set((A_X, B_X), (UNKNOWN_ELEMENT, B_X))))
+    .then(readAssociations(Set((A_X, B_X), (UNKNOWN_ELEMENT, B_X))))
     .expect(and {
       associations == Rejected,
       declared == Set(),
     })
 
   run associationsNeedEveryModelTest = init
-    .then(loadModel("モデルA", ["x", "y"]))
-    .then(loadAssociations(LINKS))
+    .then(readModel("モデルA", ["x", "y"]))
+    .then(readAssociations(LINKS))
     .fail()
 
   run associationsWithinLoadedModelAlsoWaitTest = init
-    .then(loadModel("モデルA", ["x", "y"]))
-    .then(loadAssociations(Set((A_X, A_Y))))
+    .then(readModel("モデルA", ["x", "y"]))
+    .then(readAssociations(Set((A_X, A_Y))))
     .fail()
 
   run rejectedModelRejectsAssociationsTest = init
-    .then(loadModel("モデルA", ["x", "x"]))
-    .then(loadModel("モデルB", ["x"]))
-    .then(loadAssociations(LINKS))
+    .then(readModel("モデルA", ["x", "x"]))
+    .then(readModel("モデルB", ["x"]))
+    .then(readAssociations(LINKS))
     .expect(associations == Rejected)
 
+  run rejectedModelRecoversByReloadingTest = init
+    .then(readModel("モデルA", ["x", "x"]))
+    .then(readModel("モデルB", ["x"]))
+    .then(readAssociations(LINKS))
+    .then(readModel("モデルA", ["x", "y"]))
+    .expect(models.get("モデルA") == ModelLoaded(["x", "y"]))
+    .then(readAssociations(LINKS))
+    .expect(associations == Valid(LINKS))
+
   run rejectedAssociationsReturnOnlyByReloadingTest = init
-    .then(loadModel("モデルA", ["x"]))
-    .then(loadModel("モデルB", ["x"]))
-    .then(loadAssociations(LINKS))
-    .then(loadModel("モデルA", ["x", "y"]))
+    .then(readModel("モデルA", ["x"]))
+    .then(readModel("モデルB", ["x"]))
+    .then(readAssociations(LINKS))
+    .then(readModel("モデルA", ["x", "y"]))
     .expect(associations == Rejected)
-    .then(loadAssociations(LINKS))
+    .then(readAssociations(LINKS))
     .expect(associations == Valid(LINKS))
 
   run unresolvedReferenceCannotBeSelectedTest = allLoaded
@@ -99,12 +115,12 @@ module association_test {
   run linkOpenedBeforeModelsResolvesOnceLoadedTest = init
     .then(openLink(A_X))
     .expect(selection == Unresolved(A_X))
-    .then(loadModel("モデルA", ["x", "y"]))
+    .then(readModel("モデルA", ["x", "y"]))
     .expect(selection == Focused(A_X))
 
   run reloadMakesSelectionAndAssociationStaleTest = allLoaded
     .then(selectElement(A_Y))
-    .then(loadModel("モデルA", ["x"]))
+    .then(readModel("モデルA", ["x"]))
     .expect(and {
       selection == Unresolved(A_Y),
       associations == Stale(LINKS),
@@ -112,29 +128,29 @@ module association_test {
     })
 
   run reloadingStaleAssociationsRejectsThemTest = allLoaded
-    .then(loadModel("モデルA", ["x"]))
+    .then(readModel("モデルA", ["x"]))
     .expect(associations == Stale(LINKS))
-    .then(loadAssociations(LINKS))
+    .then(readAssociations(LINKS))
     .expect(associations == Rejected)
 
   run staleAssociationCannotBeFollowedTest = allLoaded
     .then(selectElement(B_X))
-    .then(loadModel("モデルA", ["x"]))
+    .then(readModel("モデルA", ["x"]))
     .expect(selection == Focused(B_X))
     .then(follow(A_Y))
     .fail()
 
   run resolvedAssociationInStaleFileCanBeFollowedTest = allLoaded
     .then(selectElement(B_X))
-    .then(loadModel("モデルA", ["x"]))
+    .then(readModel("モデルA", ["x"]))
     .expect(associations == Stale(LINKS))
     .then(follow(A_X))
     .expect(selection == Focused(A_X))
 
   run reloadRestoresReferencesTest = allLoaded
     .then(selectElement(A_Y))
-    .then(loadModel("モデルA", ["x"]))
-    .then(loadModel("モデルA", ["x", "y"]))
+    .then(readModel("モデルA", ["x"]))
+    .then(readModel("モデルA", ["x", "y"]))
     .expect(and {
       selection == Focused(A_Y),
       associations == Valid(LINKS),
@@ -157,7 +173,7 @@ module association_test {
       all { associationSelected, before' = { models: Map(), associations: NotLoaded } },
     }
       .then(steps.reps(_ => all { step, before' = current }))
-      .then(all { loadModel(m, ids), before' = current })
+      .then(all { readModel(m, ids), before' = current })
       .expect(match before.associations {
         | NotLoaded => associations == NotLoaded
         | Rejected => associations == Rejected
@@ -172,7 +188,7 @@ module association_test {
     nondet file = ASSOCIATION_FILES.oneOf()
     associationSelected
       .then(steps.reps(_ => step))
-      .then(loadAssociations(file))
+      .then(readAssociations(file))
       .expect(associations == if (endpointsResolve(models, file)) Valid(file) else Rejected)
   }
 
@@ -181,9 +197,9 @@ module association_test {
     nondet steps = 1.to(20).oneOf()
     init
       .then(steps.reps(_ => step))
-      .then(loadModel("モデルA", ["x", "y"]))
-      .then(loadModel("モデルB", ["x"]))
-      .then(loadAssociations(LINKS))
+      .then(readModel("モデルA", ["x", "y"]))
+      .then(readModel("モデルB", ["x"]))
+      .then(readAssociations(LINKS))
       .expect(associations == Valid(LINKS))
   }
 

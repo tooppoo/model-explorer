@@ -93,18 +93,26 @@
       "semanticStatus": "unverified"
     },
     {
-      "localId": "pred:endpointsResolve",
+      "localId": "pred:danglingEndpoint",
       "targetView": "quint",
-      "targetId": "inv:validAssociationsResolve",
-      "label": "有効な関連付けの端点は解決する",
+      "targetId": "action:loadModelMakingStale",
+      "label": "モデルの読み込みで端点が指す先を失うと、関連付けは陳腐化する",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
     {
-      "localId": "pred:danglingEndpoint",
+      "localId": "pred:endpointsResolve",
       "targetView": "quint",
-      "targetId": "inv:staleAssociationsDoNotResolve",
-      "label": "指す先を失った端点を含む関連付けを有効として扱わない",
+      "targetId": "action:loadModelMakingValid",
+      "label": "モデルの読み込みで端点がすべて解決すると、関連付けは有効に戻る",
+      "origin": "manual-annotation",
+      "semanticStatus": "unverified"
+    },
+    {
+      "localId": "pred:endpointsResolve",
+      "targetView": "quint",
+      "targetId": "inv:associationsAgreeWithModels",
+      "label": "受け入れ済みの関連付けが有効なのは、端点がすべて解決するときに限る",
       "origin": "manual-annotation",
       "semanticStatus": "unverified"
     },
