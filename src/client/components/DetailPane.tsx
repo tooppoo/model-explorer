@@ -119,7 +119,7 @@ function Correspondences(props: { explorer: Explorer; items: Correspondence[]; t
 }
 
 /** Text broken at the given lines and nowhere else. */
-function Lines(props: { of: string[] }) {
+export function Lines(props: { of: string[] }) {
   return <For each={props.of}>{(line) => <span class="line">{line}</span>}</For>;
 }
 

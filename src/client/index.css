@@ -44,6 +44,12 @@ button { font: inherit; cursor: pointer; }
 .list-section button { border: 0; background: none; text-align: left; padding: 3px 6px; border-radius: 4px; color: var(--ink); }
 .list-section button:hover { background: var(--bg); }
 .list-section button.active { background: var(--accent-soft); color: var(--accent); }
+.boxed ul { display: grid; gap: 6px; }
+.boxed button { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: var(--accent); word-break: break-word; }
+.boxed button:hover { text-decoration: underline; }
+.boxed button.active { border-color: var(--accent); }
+/* A line too long for the box continues indented, so that it is told apart from the next entry. */
+.boxed .line { padding-left: 1em; text-indent: -1em; }
 ul.refs li, ul.code-list li { padding: 2px 0; }
 
 .graph { position: relative; flex: 1; min-height: 0; }

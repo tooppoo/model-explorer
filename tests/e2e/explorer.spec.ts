@@ -59,7 +59,7 @@ test("state view: observed transitions, and unobserved actions are not called di
   await expect(detail(page).locator("li", { hasText: "executable (observed)" })).toHaveText(/^借りる/);
 
   // Selected from the list, a state outside the canvas is brought into view.
-  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.labelLines.join(" "), exact: true }).click();
   await expect(node(page, allLoaned.id)).toHaveClass(/selected/);
   await expect(node(page, allLoaned.id)).toBeInViewport();
   const canvas = (await page.locator(".graph svg").boundingBox())!;
@@ -263,7 +263,7 @@ test("observed transitions are tables with a line per state entry and argument, 
   const lines = (cell: Locator) => cell.locator(".line").allTextContents();
   const stateLines = quint.states.map((s) => JSON.stringify(s.labelLines));
 
-  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.label, exact: true }).click();
+  await page.getByRole("navigation", { name: "Quint elements" }).getByRole("button", { name: allLoaned.labelLines.join(" "), exact: true }).click();
   // Both directions read from, action, to; the selected state is "self" in the from or to column.
   const next = await table("Observed next states", ["From", "Action", "To"]);
   const back = next.locator("tbody tr").first().locator("td");
@@ -299,6 +299,31 @@ test("a transition shows the states at its ends with a line per state entry", as
     // innerText breaks where the page does.
     expect((await value.innerText()).split("\n")).toEqual(entries);
   }
+});
+
+test("each observed state in the list is a box with a line per entry, linked with its node in both directions", async ({ page }) => {
+  await page.goto("/#view=quint");
+  const states = page.locator(".list-section", { has: page.getByRole("heading", { name: "Observed states" }) }).getByRole("button");
+  await expect(states).toHaveCount(quint.states.length);
+  expect((await states.allInnerTexts()).map((text) => text.split("\n"))).toEqual(quint.states.map((s) => s.labelLines));
+  const boxes = await states.evaluateAll((all) => all.map((e) => ({ border: Number.parseFloat(getComputedStyle(e).borderTopWidth), top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom })));
+  for (const [i, box] of boxes.entries()) {
+    expect(box.border).toBeGreaterThan(0);
+    if (i > 0) expect(box.top).toBeGreaterThan(boxes[i - 1]!.bottom);
+  }
+
+  const last = quint.states.at(-1)!;
+  await states.last().click();
+  await expect(page.locator(`g.node[data-id="${last.id}"]`)).toHaveClass(/selected/);
+  await expect(page.locator(`g.node[data-id="${last.id}"]`)).toBeInViewport();
+
+  await page.locator(".sidebar").evaluate((e) => e.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.getByRole("button", { name: "Fit" }).click();
+  await expect(states.first()).not.toBeInViewport();
+  await page.locator(`g.node[data-id="${initial.id}"]`).click();
+  await expect(states.first()).toHaveAttribute("aria-current", "true");
+  await expect(states.first()).toBeInViewport({ ratio: 1 });
 });
 
 test("the view tabs sit right under the app title", async ({ page }) => {
